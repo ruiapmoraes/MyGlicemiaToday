@@ -6,23 +6,45 @@
 [![PostgreSQL](https://img.shields.io/badge/Optional-PostgreSQL%20%2B%20Docker-336791?logo=postgresql&logoColor=white)](#modo-opcional-postgresql-via-docker)
 [![Architecture](https://img.shields.io/badge/Architecture-Clean%20Architecture-2EA44F)](#arquitetura)
 
-Solução de portfólio para monitoramento e registro diário de **aferições de glicemia**, com suporte a múltiplas medições ao longo do dia e agrupamento histórico por paciente.
+Solução de portfólio em **.NET 11** para monitoramento e registro diário de **aferições de glicemia**, com suporte a múltiplas medições ao longo do dia, metas individualizadas, agrupamento histórico por paciente/dia e exportação de relatórios clínicos em **PDF** e **Excel**.
 
 Desenvolvido por **Rui De Moraes** — GitHub: [@ruiapmoraes](https://github.com/ruiapmoraes)
 
 ---
 
-## Objetivo do Projeto
+## Sobre o Projeto
 
-Demonstrar, em uma solução monolítica organizada com **Arquitetura Limpa (Clean Architecture)**, boas práticas de modelagem de domínio, separação de responsabilidades, testabilidade, independência de banco de dados e preparação para evolução multiplataforma (Web, Desktop e Mobile).
+O acompanhamento glicêmico exige registrar diversas medições ao longo de um mesmo dia (jejum, pré-refeição, pós-refeição, antes de dormir, madrugada) e analisar tendências por paciente, considerando que cada perfil clínico possui metas próprias (ex.: Diabetes Tipo 1, Tipo 2, Gestacional).
 
-### Principais Funcionalidades
-- **Dashboard Clínico:** visão geral com total de pacientes, aferições do dia, alertas das últimas 24h, resumo por paciente (última aferição e média de 7 dias) e feed de medições recentes.
-- **Gestão de Pacientes:** cadastro, edição e remoção de pacientes com metas glicêmicas personalizáveis (`MetaMinimaMgDl` e `MetaMaximaMgDl`) e perfil clínico (`Tipo 1`, `Tipo 2`, `Gestacional`, `Pré-diabetes`, `Monitoramento`).
-- **Múltiplas Aferições Diárias:** registro rápido com validação fisiológica (`20` a `800 mg/dL`), data/hora e momento do dia (`Jejum`, `Pré-refeição`, `Pós-refeição`, `Antes de dormir`, `Madrugada`, `Outro`).
-- **Classificação Automática no Domínio:** avaliação imediata do nível glicêmico (`Hipoglicemia`, `Dentro da Meta`, `Alerta Elevada`, `Hiperglicemia`).
-- **Agrupamento por Paciente e por Dia:** visão consolidada por período (`7`, `14`, `30`, `90` dias) e filtro por momento, com linha do tempo diária, média, mínima/máxima, percentual dentro da meta (*Time in Range* simplificado) e gráfico SVG de tendência das médias diárias.
-- **Carga Inicial Automática:** na primeira execução, o `DatabaseSeeder` popula 3 pacientes fictícios com 14 dias de múltiplas aferições diárias para visualização imediata.
+O **My Glicemia Today** foi projetado como um **monólito modular com Arquitetura Limpa (Clean Architecture)** para demonstrar:
+- **Modelagem de Domínio Rica:** validação de invariantes nas entidades (`Paciente`, `AfericaoGlicemia`), faixas fisiológicas (`20` a `800 mg/dL`) e classificação automática (`Hipoglicemia`, `Dentro da Meta`, `Alerta Elevada`, `Hiperglicemia`).
+- **Desacoplamento Real de Persistência:** `Domain` e `Application` dependem apenas de interfaces; a troca entre **SQLite** (padrão) e **PostgreSQL** (opcional via Docker) ocorre somente por configuração na camada `Infrastructure`.
+- **Pronto para Evolução Multiplataforma:** com contratos compartilhados em `MyGlicemiaToday.Contracts` e endpoints REST em `MyGlicemiaToday.Api`, o backend já nasce preparado para alimentar clientes Web (Blazor WASM), Desktop e Mobile (ex.: `.NET MAUI Blazor Hybrid`).
+- **Relatórios Prontos para Uso Clínico:** geração de relatórios em **PDF** (com gráfico vetorial SVG de médias diárias e faixa de meta) e **Excel** (`.xlsx` com abas de resumo e aferições coloridas por classificação), com timestamp no nome do arquivo.
+
+---
+
+## Telas e Relatórios
+
+### Dashboard Clínico
+Visão consolidada com total de pacientes monitorados, aferições do dia, alertas das últimas 24h, média dos últimos 7 dias por paciente e feed de medições recentes.
+
+![Dashboard Clínico](docs/images/dashboard.jpg)
+
+### Gestão de Pacientes
+Cadastro e acompanhamento de pacientes com perfil clínico, metas glicêmicas individuais (`MetaMinimaMgDl` e `MetaMaximaMgDl`), total de aferições e acesso direto ao histórico agrupado por dia.
+
+![Gestão de Pacientes](docs/images/pacientes.jpg)
+
+### Registro Rápido de Aferição
+Formulário otimizado para lançar múltiplas aferições no dia, com seleção rápida do momento (`Jejum`, `Pré-refeição`, `Pós-refeição`, `Antes de dormir`, `Madrugada`, `Outro`) e observações clínicas.
+
+![Registrar Aferição de Glicemia](docs/images/nova-afericao.jpg)
+
+### Relatório em PDF com Gráfico de Tendência
+Exportação em PDF (`QuestPDF`) com cabeçalho, indicadores do período, gráfico vetorial SVG das médias diárias sobre a faixa verde da meta e tabelas detalhadas agrupadas por dia.
+
+![Relatório Glicêmico em PDF](docs/images/relatorio-pdf.jpg)
 
 ---
 
@@ -32,35 +54,35 @@ Demonstrar, em uma solução monolítica organizada com **Arquitetura Limpa (Cle
 - **Frontend:** Blazor WebAssembly (`MyGlicemiaToday.Client`) com layout responsivo próprio
 - **Backend / Host:** ASP.NET Core Minimal API + OpenAPI (`MyGlicemiaToday.Api`) servindo o WASM via `MapStaticAssets()`
 - **Persistência:** Entity Framework Core com **SQLite** (padrão) e **PostgreSQL** via `Npgsql` (opcional)
+- **Exportação de Documentos:** `QuestPDF` (PDF com SVG embutido) e `ClosedXML` (Excel `.xlsx`)
 - **Containerização (opcional):** Docker + Docker Compose (`postgres:17-alpine` + API)
-- **Testes:** xUnit (13 testes unitários de Domínio/Aplicação e teste de integração end-to-end com SQLite em memória via `WebApplicationFactory<Program>`)
+- **Testes:** xUnit (`13` testes unitários de Domínio/Aplicação e teste de integração end-to-end com SQLite em memória via `WebApplicationFactory<Program>`)
 
 ---
 
-## Arquitetura
-
-A solução segue o modelo de **Monólito Modular com Clean Architecture**, com contratos compartilhados entre a API e clientes externos:
+## Arquitetura e Decisões Técnicas
 
 ```text
 MyGlicemiaToday.slnx
 ├── src/
 │   ├── MyGlicemiaToday.Domain/            # Entidades, Enums, DomainException, regras puras e interfaces
-│   ├── MyGlicemiaToday.Application/       # Casos de uso, mapeamentos e padrão Result<T>
+│   ├── MyGlicemiaToday.Application/       # Casos de uso, mapeamentos, contratos de exportação e Result<T>
 │   ├── MyGlicemiaToday.Contracts/         # DTOs de Request/Response compartilhados (API <-> Clientes)
-│   ├── MyGlicemiaToday.Infrastructure/    # EF Core (SQLite / PostgreSQL), Configurations, Repositórios e Seed
+│   ├── MyGlicemiaToday.Infrastructure/    # EF Core (SQLite / PostgreSQL), Configurations, Repositórios, Export e Seed
 │   ├── MyGlicemiaToday.Api/               # Minimal API (.NET 11), OpenAPI e hospedagem do Blazor WASM
 │   └── MyGlicemiaToday.Client/            # Aplicação Blazor WebAssembly
 ├── tests/
 │   ├── MyGlicemiaToday.UnitTests/         # Testes unitários de Domain e Application
-│   └── MyGlicemiaToday.IntegrationTests/  # Testes de integração (EF Core SQLite in-memory e API)
+│   └── MyGlicemiaToday.IntegrationTests/  # Testes de integração (EF Core SQLite in-memory, API e Exportação)
+├── docs/images/                           # Capturas de tela do sistema e relatórios
 ├── Dockerfile                             # Build multi-stage .NET 11 para API + Blazor WASM
 └── docker-compose.yml                     # PostgreSQL opcional e execução completa em container
 ```
 
-### Por que essa estrutura?
-- **Independência de Banco de Dados:** `Domain` e `Application` dependem apenas de interfaces de repositório; alternar entre SQLite e PostgreSQL exige apenas configuração em `Infrastructure`.
-- **Extensão Multiplataforma:** com a API REST e os contratos em `MyGlicemiaToday.Contracts`, a solução pode ser estendida para **Desktop** e **Mobile** (ex.: `.NET MAUI Blazor Hybrid` ou clientes nativos) reaproveitando o mesmo backend.
-- **Testabilidade:** regras clínicas e cálculos ficam no `Domain` e `Application`, permitindo testes unitários rápidos sem dependências externas.
+### Destaques de Implementação
+- **Padrão `Result<T>`:** os casos de uso em `Application` retornam falhas tipadas (`Validation`, `NotFound`) mapeadas diretamente para HTTP `400` / `404` na Minimal API.
+- **Compatibilidade SQLite + PostgreSQL:** o uso de `DateTimeOffsetToBinaryConverter` nas configurações do EF Core permite ordenação e filtros cronológicos consistentes em ambos os bancos preservando o fuso horário da aferição.
+- **Carga Inicial Automática:** na primeira execução, o `DatabaseSeeder` cria o esquema e popula 3 pacientes fictícios com 14 dias de múltiplas aferições diárias para avaliação imediata.
 
 ---
 
@@ -69,6 +91,8 @@ MyGlicemiaToday.slnx
 - `GET /api/dashboard` — resumo geral do painel
 - `GET /api/pacientes` — listagem de pacientes com última aferição e média de 7 dias
 - `GET /api/pacientes/{id}?dias=30&momento=...` — detalhe do paciente com aferições agrupadas por dia
+- `GET /api/pacientes/{id}/exportar/excel?dias=30&momento=...` — download do relatório em `.xlsx`
+- `GET /api/pacientes/{id}/exportar/pdf?dias=30&momento=...` — download do relatório em `.pdf`
 - `POST /api/pacientes` — cadastro de paciente
 - `PUT /api/pacientes/{id}` — atualização de paciente e metas
 - `DELETE /api/pacientes/{id}` — remoção de paciente

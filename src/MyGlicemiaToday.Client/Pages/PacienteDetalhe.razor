@@ -28,20 +28,26 @@ else if (_detalhe is not null)
                 <div class="small text-muted mt-1">@_detalhe.Observacoes</div>
             }
         </div>
-        <div class="d-flex gap-2 align-items-center">
-            <select class="form-select form-select-sm" @bind="_diasFiltro" @bind:after="CarregarAsync">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <select class="form-select form-select-sm" style="width: auto;" @bind="_diasFiltro" @bind:after="CarregarAsync">
                 <option value="7">Últimos 7 dias</option>
                 <option value="14">Últimos 14 dias</option>
                 <option value="30">Últimos 30 dias</option>
                 <option value="90">Últimos 90 dias</option>
             </select>
-            <select class="form-select form-select-sm" @bind="_momentoSelecionado" @bind:after="CarregarAsync">
+            <select class="form-select form-select-sm" style="width: auto;" @bind="_momentoSelecionado" @bind:after="CarregarAsync">
                 <option value="">Todos os momentos</option>
                 @foreach (var m in Enum.GetValues<MomentoAfericaoDto>())
                 {
                     <option value="@m">@GlicemiaFormatHelper.NomeMomento(m)</option>
                 }
             </select>
+            <a href="@ObterUrlExportacao("excel")" target="_blank" download class="btn btn-sm btn-outline-success">
+                Exportar Excel
+            </a>
+            <a href="@ObterUrlExportacao("pdf")" target="_blank" download class="btn btn-sm btn-outline-danger">
+                Exportar PDF
+            </a>
         </div>
     </div>
 
@@ -298,5 +304,13 @@ else if (_detalhe is not null)
             return;
         }
         await CarregarAsync();
+    }
+
+    private string ObterUrlExportacao(string formato)
+    {
+        var url = $"api/pacientes/{Id}/exportar/{formato}?dias={_diasFiltro}";
+        if (Enum.TryParse<MomentoAfericaoDto>(_momentoSelecionado, out var momento))
+            url += $"&momento={(int)momento}";
+        return url;
     }
 }

@@ -1,6 +1,7 @@
 using MyGlicemiaToday.Application.Afericoes;
 using MyGlicemiaToday.Application.Common;
 using MyGlicemiaToday.Application.Dashboard;
+using MyGlicemiaToday.Application.Export;
 using MyGlicemiaToday.Application.Pacientes;
 using MyGlicemiaToday.Contracts.Afericoes;
 using MyGlicemiaToday.Contracts.Enums;
@@ -34,6 +35,38 @@ public static class GlicemiaEndpoints
             var result = await useCases.ObterDetalheAgrupadoAsync(id, dias, momento, ct);
             return result.ToHttpResult();
         }).WithName("ObterPacienteDetalhe");
+
+        pacientes.MapGet("/{id:guid}/exportar/excel", async (
+            Guid id,
+            int? dias,
+            MomentoAfericaoDto? momento,
+            IPacienteUseCases useCases,
+            IPacienteExportService exportService,
+            CancellationToken ct) =>
+        {
+            var result = await useCases.ObterDetalheAgrupadoAsync(id, dias, momento, ct);
+            if (!result.IsSuccess)
+                return result.ToHttpError();
+
+            var file = exportService.ExportarExcel(result.Value!);
+            return Results.File(file.Content, file.ContentType, file.FileName);
+        }).WithName("ExportarPacienteExcel");
+
+        pacientes.MapGet("/{id:guid}/exportar/pdf", async (
+            Guid id,
+            int? dias,
+            MomentoAfericaoDto? momento,
+            IPacienteUseCases useCases,
+            IPacienteExportService exportService,
+            CancellationToken ct) =>
+        {
+            var result = await useCases.ObterDetalheAgrupadoAsync(id, dias, momento, ct);
+            if (!result.IsSuccess)
+                return result.ToHttpError();
+
+            var file = exportService.ExportarPdf(result.Value!);
+            return Results.File(file.Content, file.ContentType, file.FileName);
+        }).WithName("ExportarPacientePdf");
 
         pacientes.MapPost("/", async (
             CriarPacienteRequest request,

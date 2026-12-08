@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MyGlicemiaToday.Application.Export;
 using MyGlicemiaToday.Domain.Repositories;
+using MyGlicemiaToday.Infrastructure.Export;
 using MyGlicemiaToday.Infrastructure.Persistence;
 using MyGlicemiaToday.Infrastructure.Repositories;
 
@@ -30,6 +32,7 @@ public static class DependencyInjection
 
         services.AddScoped<IPacienteRepository, PacienteRepository>();
         services.AddScoped<IAfericaoGlicemiaRepository, AfericaoGlicemiaRepository>();
+        services.AddScoped<IPacienteExportService, PacienteExportService>();
 
         return services;
     }

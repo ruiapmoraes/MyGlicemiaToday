@@ -1,0 +1,158 @@
+@page "/relatorios"
+@inject GlicemiaApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>Relatórios - My Glicemia Today</PageTitle>
+
+<div class="mb-4">
+    <h1 class="h3 mb-1">Gerar Relatório Glicêmico</h1>
+    <p class="text-muted mb-0">Escolha o paciente, o período e o formato de exportação (Excel ou PDF)</p>
+</div>
+
+@if (!string.IsNullOrEmpty(_erro))
+{
+    <div class="alert alert-danger">@_erro</div>
+}
+
+@if (!string.IsNullOrEmpty(_sucesso))
+{
+    <div class="alert alert-success">@_sucesso</div>
+}
+
+@if (_carregando)
+{
+    <div class="alert alert-light border">Carregando pacientes...</div>
+}
+else if (_pacientes.Count == 0)
+{
+    <div class="alert alert-warning">
+        Cadastre ao menos um paciente em <a href="pacientes">Pacientes</a> antes de gerar um relatório.
+    </div>
+}
+else
+{
+    <div class="card shadow-sm" style="max-width: 680px;">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Paciente</label>
+                <select class="form-select" @bind="_pacienteId">
+                    @foreach (var p in _pacientes)
+                    {
+                        <option value="@p.Id">@p.Nome (@GlicemiaFormatHelper.NomePerfil(p.TipoPerfil))</option>
+                    }
+                </select>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Período</label>
+                    <select class="form-select" @bind="_dias">
+                        <option value="7">Últimos 7 dias</option>
+                        <option value="14">Últimos 14 dias</option>
+                        <option value="30">Últimos 30 dias</option>
+                        <option value="90">Últimos 90 dias</option>
+                        <option value="0">Todo o histórico</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Momento (opcional)</label>
+                    <select class="form-select" @bind="_momentoSelecionado">
+                        <option value="">Todos os momentos</option>
+                        @foreach (var m in Enum.GetValues<MomentoAfericaoDto>())
+                        {
+                            <option value="@m">@GlicemiaFormatHelper.NomeMomento(m)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label fw-semibold d-block">Tipo de Documento</label>
+                <div class="d-flex gap-2">
+                    <button type="button"
+                            class="btn @(_formato == "excel" ? "btn-success" : "btn-outline-secondary")"
+                            @onclick='() => _formato = "excel"'>
+                        Excel (.xlsx)
+                    </button>
+                    <button type="button"
+                            class="btn @(_formato == "pdf" ? "btn-danger" : "btn-outline-secondary")"
+                            @onclick='() => _formato = "pdf"'>
+                        PDF (.pdf)
+                    </button>
+                </div>
+            </div>
+
+            <button class="btn btn-primary" @onclick="GerarRelatorioAsync" disabled="@_gerando">
+                @(_gerando ? "Gerando arquivo..." : "Gerar e Baixar Relatório")
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<PacienteResumoDto> _pacientes = [];
+    private Guid _pacienteId;
+    private int _dias = 30;
+    private string _momentoSelecionado = string.Empty;
+    private string _formato = "pdf";
+
+    private bool _carregando = true;
+    private bool _gerando;
+    private string? _erro;
+    private string? _sucesso;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _pacientes = await Api.ListarPacientesAsync();
+            if (_pacientes.Count > 0)
+                _pacienteId = _pacientes[0].Id;
+        }
+        catch (Exception ex)
+        {
+            _erro = $"Erro ao carregar pacientes: {ex.Message}";
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private async Task GerarRelatorioAsync()
+    {
+        _gerando = true;
+        _erro = null;
+        _sucesso = null;
+
+        try
+        {
+            MomentoAfericaoDto? momento = Enum.TryParse<MomentoAfericaoDto>(_momentoSelecionado, out var parsed)
+                ? parsed
+                : null;
+
+            var (bytes, contentType, fileName, err) = await Api.BaixarRelatorioAsync(
+                _pacienteId,
+                _formato,
+                _dias,
+                momento);
+
+            if (err is not null || bytes is null || contentType is null || fileName is null)
+            {
+                _erro = err ?? "Não foi possível gerar o relatório.";
+                return;
+            }
+
+            await JS.InvokeVoidAsync("downloadFileFromBytes", fileName, contentType, bytes);
+            _sucesso = $"Relatório \"{fileName}\" gerado com sucesso.";
+        }
+        catch (Exception ex)
+        {
+            _erro = $"Falha ao gerar relatório: {ex.Message}";
+        }
+        finally
+        {
+            _gerando = false;
+        }
+    }
+}

@@ -59,6 +59,26 @@ public sealed class GlicemiaApiIntegrationTests : IClassFixture<GlicemiaApiFacto
         var dashboard = await _client.GetFromJsonAsync<DashboardResumoDto>("/api/dashboard");
         Assert.NotNull(dashboard);
         Assert.True(dashboard.TotalPacientes >= 1);
+
+        var excelResp = await _client.GetAsync($"/api/pacientes/{paciente.Id}/exportar/excel?dias=30");
+        Assert.Equal(HttpStatusCode.OK, excelResp.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            excelResp.Content.Headers.ContentType?.MediaType);
+        Assert.Matches(@"glicemia-paciente-integração-\d{8}-\d{6}\.xlsx",
+            excelResp.Content.Headers.ContentDisposition?.FileNameStar ?? excelResp.Content.Headers.ContentDisposition?.FileName ?? "");
+        var excelBytes = await excelResp.Content.ReadAsByteArrayAsync();
+        Assert.True(excelBytes.Length > 100);
+        Assert.Equal((byte)'P', excelBytes[0]);
+        Assert.Equal((byte)'K', excelBytes[1]);
+
+        var pdfResp = await _client.GetAsync($"/api/pacientes/{paciente.Id}/exportar/pdf?dias=30");
+        Assert.Equal(HttpStatusCode.OK, pdfResp.StatusCode);
+        Assert.Equal("application/pdf", pdfResp.Content.Headers.ContentType?.MediaType);
+        Assert.Matches(@"glicemia-paciente-integração-\d{8}-\d{6}\.pdf",
+            pdfResp.Content.Headers.ContentDisposition?.FileNameStar ?? pdfResp.Content.Headers.ContentDisposition?.FileName ?? "");
+        var pdfBytes = await pdfResp.Content.ReadAsByteArrayAsync();
+        Assert.True(pdfBytes.Length > 100);
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 5));
     }
 }
 

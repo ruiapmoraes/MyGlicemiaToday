@@ -74,6 +74,30 @@ public sealed class GlicemiaApiClient(HttpClient http)
         return response.IsSuccessStatusCode ? null : await ExtrairErroAsync(response, ct);
     }
 
+    public async Task<(byte[]? Bytes, string? ContentType, string? FileName, string? Error)> BaixarRelatorioAsync(
+        Guid pacienteId,
+        string formato,
+        int dias,
+        MomentoAfericaoDto? momento = null,
+        CancellationToken ct = default)
+    {
+        var url = $"api/pacientes/{pacienteId}/exportar/{formato}?dias={dias}";
+        if (momento.HasValue)
+            url += $"&momento={(int)momento.Value}";
+
+        var response = await http.GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode)
+            return (null, null, null, await ExtrairErroAsync(response, ct));
+
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+        var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+            ?? $"relatorio-glicemia.{(formato == "excel" ? "xlsx" : "pdf")}";
+
+        return (bytes, contentType, fileName, null);
+    }
+
     private static async Task<string> ExtrairErroAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try

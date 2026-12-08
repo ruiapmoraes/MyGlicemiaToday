@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Itens de Solução/">
+    <File Path="README.md" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/MyGlicemiaToday.Api/MyGlicemiaToday.Api.csproj" />
     <Project Path="src/MyGlicemiaToday.Application/MyGlicemiaToday.Application.csproj" />
