@@ -1,0 +1,168 @@
+:root {
+    --gt-primary: #0d9488;
+    --gt-primary-dark: #0f766e;
+    --gt-surface: #ffffff;
+    --gt-border: #e2e8f0;
+    --gt-text: #0f172a;
+    --gt-muted: #64748b;
+}
+
+html, body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+    color: var(--gt-text);
+    background-color: #f4f7fb;
+    margin: 0;
+}
+
+h1, h2, h3, .fs-2, .fs-4, .fs-6 {
+    letter-spacing: -0.015em;
+}
+
+.card {
+    border: 1px solid var(--gt-border) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04) !important;
+    overflow: hidden;
+}
+
+.card-header {
+    border-bottom: 1px solid #f1f5f9 !important;
+    padding: 0.95rem 1.25rem;
+}
+
+.card-body {
+    padding: 1.2rem 1.25rem;
+}
+
+.btn-primary {
+    background-color: var(--gt-primary);
+    border-color: var(--gt-primary);
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.btn-primary:hover, .btn-primary:focus {
+    background-color: var(--gt-primary-dark);
+    border-color: var(--gt-primary-dark);
+}
+
+.btn-success {
+    background-color: #059669;
+    border-color: #059669;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.btn-outline-primary {
+    color: var(--gt-primary);
+    border-color: #99f6e4;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.btn-outline-primary:hover {
+    background-color: var(--gt-primary);
+    border-color: var(--gt-primary);
+    color: #fff;
+}
+
+.btn-outline-secondary, .btn-outline-danger {
+    border-radius: 10px;
+}
+
+.form-control, .form-select {
+    border-radius: 10px;
+    border-color: #cbd5e1;
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: var(--gt-primary);
+    box-shadow: 0 0 0 0.2rem rgba(13, 148, 136, 0.18);
+}
+
+.badge {
+    border-radius: 999px;
+    padding: 0.42em 0.78em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.badge.bg-success {
+    background-color: #dcfce7 !important;
+    color: #166534 !important;
+}
+
+.badge.bg-warning {
+    background-color: #fef3c7 !important;
+    color: #92400e !important;
+}
+
+.badge.bg-danger {
+    background-color: #fee2e2 !important;
+    color: #991b1b !important;
+}
+
+.badge.bg-primary {
+    background-color: #dbeafe !important;
+    color: #1e40af !important;
+}
+
+.table > :not(caption) > * > * {
+    padding: 0.85rem 1rem;
+    border-bottom-color: #f1f5f9;
+}
+
+#blazor-error-ui {
+    background: #fef2f2;
+    color: #991b1b;
+    bottom: 0;
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.08);
+    display: none;
+    left: 0;
+    padding: 0.75rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}
+
+.loading-progress {
+    position: absolute;
+    display: block;
+    width: 6.5rem;
+    height: 6.5rem;
+    inset: 22vh 0 auto 0;
+    margin: 0 auto;
+}
+
+.loading-progress circle {
+    fill: none;
+    stroke: #e2e8f0;
+    stroke-width: 0.55rem;
+    transform-origin: 50% 50%;
+    transform: rotate(-90deg);
+}
+
+.loading-progress circle:last-child {
+    stroke: var(--gt-primary);
+    stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
+    transition: stroke-dasharray 0.05s ease-in-out;
+}
+
+.loading-progress-text {
+    position: absolute;
+    text-align: center;
+    font-weight: 700;
+    color: var(--gt-primary-dark);
+    inset: calc(22vh + 2.6rem) 0 auto 0.2rem;
+}
+
+.loading-progress-text:after {
+    content: var(--blazor-load-percentage-text, "Carregando");
+}

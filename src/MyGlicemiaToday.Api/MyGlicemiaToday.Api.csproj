@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MyGlicemiaToday.Application\MyGlicemiaToday.Application.csproj" />
+    <ProjectReference Include="..\MyGlicemiaToday.Infrastructure\MyGlicemiaToday.Infrastructure.csproj" />
+    <ProjectReference Include="..\MyGlicemiaToday.Contracts\MyGlicemiaToday.Contracts.csproj" />
+    <ProjectReference Include="..\MyGlicemiaToday.Client\MyGlicemiaToday.Client.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,302 @@
+@page "/pacientes/{Id:guid}"
+@inject GlicemiaApiClient Api
+
+<PageTitle>Histórico do Paciente - My Glicemia Today</PageTitle>
+
+<div class="mb-3">
+    <a href="pacientes" class="text-decoration-none">&larr; Voltar para Pacientes</a>
+</div>
+
+@if (_carregando)
+{
+    <div class="alert alert-light border">Carregando histórico do paciente...</div>
+}
+else if (_erro is not null)
+{
+    <div class="alert alert-danger">@_erro</div>
+}
+else if (_detalhe is not null)
+{
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 mb-1">@_detalhe.Nome</h1>
+            <div class="text-muted">
+                @GlicemiaFormatHelper.NomePerfil(_detalhe.TipoPerfil) • Meta: <strong>@_detalhe.MetaMinimaMgDl – @_detalhe.MetaMaximaMgDl mg/dL</strong>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_detalhe.Observacoes))
+            {
+                <div class="small text-muted mt-1">@_detalhe.Observacoes</div>
+            }
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <select class="form-select form-select-sm" @bind="_diasFiltro" @bind:after="CarregarAsync">
+                <option value="7">Últimos 7 dias</option>
+                <option value="14">Últimos 14 dias</option>
+                <option value="30">Últimos 30 dias</option>
+                <option value="90">Últimos 90 dias</option>
+            </select>
+            <select class="form-select form-select-sm" @bind="_momentoSelecionado" @bind:after="CarregarAsync">
+                <option value="">Todos os momentos</option>
+                @foreach (var m in Enum.GetValues<MomentoAfericaoDto>())
+                {
+                    <option value="@m">@GlicemiaFormatHelper.NomeMomento(m)</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 bg-light shadow-sm">
+                <div class="card-body">
+                    <div class="small text-muted">Média do Período</div>
+                    <div class="fs-4 fw-bold">
+                        @(_detalhe.ResumoPeriodo.MediaMgDl.HasValue ? $"{_detalhe.ResumoPeriodo.MediaMgDl:F1} mg/dL" : "—")
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 bg-light shadow-sm">
+                <div class="card-body">
+                    <div class="small text-muted">Dentro da Meta</div>
+                    <div class="fs-4 fw-bold text-success">@_detalhe.ResumoPeriodo.PercentualDentroDaMeta.ToString("F1")%</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 bg-light shadow-sm">
+                <div class="card-body">
+                    <div class="small text-muted">Mínima / Máxima</div>
+                    <div class="fs-4 fw-bold">
+                        @(_detalhe.ResumoPeriodo.MinimaMgDl.HasValue ? $"{_detalhe.ResumoPeriodo.MinimaMgDl} / {_detalhe.ResumoPeriodo.MaximaMgDl}" : "—")
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 bg-light shadow-sm">
+                <div class="card-body">
+                    <div class="small text-muted">Hipo / Hiper</div>
+                    <div class="fs-4 fw-bold">
+                        <span class="text-primary">@_detalhe.ResumoPeriodo.QuantidadeHipoglicemia</span>
+                        /
+                        <span class="text-danger">@_detalhe.ResumoPeriodo.QuantidadeHiperglicemia</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (_detalhe.DiasAgrupados.Count > 1)
+    {
+        var diasOrdenados = _detalhe.DiasAgrupados.OrderBy(d => d.Data).ToList();
+        var minY = Math.Min(50, Math.Min(_detalhe.MetaMinimaMgDl - 15, diasOrdenados.Min(d => d.MinimaDiariaMgDl) - 10));
+        var maxY = Math.Max(220, Math.Max(_detalhe.MetaMaximaMgDl + 25, diasOrdenados.Max(d => d.MaximaDiariaMgDl) + 10));
+        double width = 760;
+        double height = 160;
+        double padX = 24;
+        double padY = 16;
+        double plotW = width - padX * 2;
+        double plotH = height - padY * 2;
+
+        double MapY(double v) => padY + plotH - ((v - minY) / (maxY - minY) * plotH);
+        double MapX(int i) => diasOrdenados.Count == 1 ? padX + plotW / 2 : padX + (double)i / (diasOrdenados.Count - 1) * plotW;
+
+        var metaTopY = MapY(_detalhe.MetaMaximaMgDl);
+        var metaBottomY = MapY(_detalhe.MetaMinimaMgDl);
+        var points = string.Join(" ", diasOrdenados.Select((d, i) =>
+            $"{MapX(i).ToString(System.Globalization.CultureInfo.InvariantCulture)},{MapY(d.MediaDiariaMgDl).ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h2 class="h6 mb-0">Tendência das Médias Diárias (mg/dL)</h2>
+                <span class="small text-muted">Faixa verde: meta @_detalhe.MetaMinimaMgDl–@_detalhe.MetaMaximaMgDl mg/dL</span>
+            </div>
+            <div class="card-body">
+                <svg viewBox="0 0 @width @height" style="width: 100%; height: 165px; display: block;">
+                    <rect x="@padX"
+                          y="@metaTopY.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                          width="@plotW"
+                          height="@Math.Max(1, metaBottomY - metaTopY).ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                          fill="#dcfce7" opacity="0.65" rx="4" />
+
+                    <polyline fill="none" stroke="#0d9488" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="@points" />
+
+                    @for (var i = 0; i < diasOrdenados.Count; i++)
+                    {
+                        var dia = diasOrdenados[i];
+                        var cx = MapX(i).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        var cy = MapY(dia.MediaDiariaMgDl).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        <circle cx="@cx" cy="@cy" r="4.5" fill="#0f766e" stroke="#ffffff" stroke-width="1.5">
+                            <title>@dia.Data.ToString("dd/MM"): média @dia.MediaDiariaMgDl.ToString("F1") mg/dL</title>
+                        </circle>
+                    }
+                </svg>
+            </div>
+        </div>
+    }
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h2 class="h6 mb-0">Registro Rápido para @_detalhe.Nome</h2>
+        </div>
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small">Glicemia (mg/dL)</label>
+                    <input type="number" class="form-control" @bind="_novoValor" min="20" max="800" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Data e Hora</label>
+                    <input type="datetime-local" class="form-control" @bind="_novaDataHora" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Momento</label>
+                    <select class="form-select" @bind="_novoMomento">
+                        @foreach (var m in Enum.GetValues<MomentoAfericaoDto>())
+                        {
+                            <option value="@m">@GlicemiaFormatHelper.NomeMomento(m)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Observação</label>
+                    <input class="form-control" @bind="_novaObs" placeholder="Opcional" />
+                </div>
+                <div class="col-md-1 d-grid">
+                    <button class="btn btn-primary" @onclick="RegistrarRapidoAsync" disabled="@_salvando">Salvar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (_detalhe.DiasAgrupados.Count == 0)
+    {
+        <div class="alert alert-info">Nenhuma aferição encontrada para os filtros selecionados.</div>
+    }
+    else
+    {
+        <h2 class="h5 mb-3">Aferições Agrupadas por Dia</h2>
+        <div class="d-flex flex-column gap-3">
+            @foreach (var dia in _detalhe.DiasAgrupados)
+            {
+                <div class="card shadow-sm">
+                    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
+                        <strong>@dia.Data.ToString("dd/MM/yyyy (dddd)")</strong>
+                        <div class="small text-muted">
+                            @dia.Afericoes.Count aferições • Média: <strong>@dia.MediaDiariaMgDl.ToString("F1") mg/dL</strong>
+                            • Mín/Máx: @dia.MinimaDiariaMgDl / @dia.MaximaDiariaMgDl mg/dL
+                        </div>
+                    </div>
+                    <div class="list-group list-group-flush">
+                        @foreach (var a in dia.Afericoes)
+                        {
+                            <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="d-flex align-items-center gap-3">
+                                    <span class="fw-semibold text-muted" style="min-width: 52px;">
+                                        @a.DataHoraAfericao.ToLocalTime().ToString("HH:mm")
+                                    </span>
+                                    <span class="badge bg-light text-dark border">
+                                        @GlicemiaFormatHelper.NomeMomento(a.Momento)
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(a.Observacao))
+                                    {
+                                        <span class="small text-muted">@a.Observacao</span>
+                                    }
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge @GlicemiaFormatHelper.BadgeClassificacao(a.Classificacao) fs-6">
+                                        @a.ValorMgDl mg/dL — @GlicemiaFormatHelper.NomeClassificacao(a.Classificacao)
+                                    </span>
+                                    <button class="btn btn-sm btn-outline-danger" title="Excluir aferição"
+                                            @onclick="() => RemoverAfericaoAsync(a.Id)">
+                                        &times;
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private PacienteDetalheAgrupadoDto? _detalhe;
+    private bool _carregando = true;
+    private bool _salvando;
+    private string? _erro;
+
+    private int _diasFiltro = 30;
+    private string _momentoSelecionado = string.Empty;
+
+    private int _novoValor = 110;
+    private DateTime _novaDataHora = DateTime.Now;
+    private MomentoAfericaoDto _novoMomento = MomentoAfericaoDto.Jejum;
+    private string? _novaObs;
+
+    protected override async Task OnParametersSetAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _erro = null;
+        try
+        {
+            MomentoAfericaoDto? momento = Enum.TryParse<MomentoAfericaoDto>(_momentoSelecionado, out var parsed)
+                ? parsed
+                : null;
+
+            _detalhe = await Api.ObterPacienteDetalheAsync(Id, _diasFiltro, momento);
+        }
+        catch (Exception ex)
+        {
+            _erro = $"Erro ao carregar paciente: {ex.Message}";
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private async Task RegistrarRapidoAsync()
+    {
+        _salvando = true;
+        _erro = null;
+        try
+        {
+            var offset = new DateTimeOffset(_novaDataHora, TimeZoneInfo.Local.GetUtcOffset(_novaDataHora));
+            var (_, err) = await Api.RegistrarAfericaoAsync(
+                new RegistrarAfericaoRequest(Id, _novoValor, offset, _novoMomento, _novaObs));
+
+            if (err is not null)
+            {
+                _erro = err;
+                return;
+            }
+
+            _novaObs = null;
+            _novaDataHora = DateTime.Now;
+            await CarregarAsync();
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task RemoverAfericaoAsync(Guid afericaoId)
+    {
+        var err = await Api.RemoverAfericaoAsync(afericaoId);
+        if (err is not null)
+        {
+            _erro = err;
+            return;
+        }
+        await CarregarAsync();
+    }
+}

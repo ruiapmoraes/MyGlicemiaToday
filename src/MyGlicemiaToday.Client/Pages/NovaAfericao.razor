@@ -1,0 +1,135 @@
+@page "/afericoes/nova"
+@inject GlicemiaApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Nova Aferição - My Glicemia Today</PageTitle>
+
+<div class="mb-4">
+    <h1 class="h3 mb-1">Registrar Aferição de Glicemia</h1>
+    <p class="text-muted mb-0">Lance múltiplas aferições por dia vinculadas a um paciente</p>
+</div>
+
+@if (!string.IsNullOrEmpty(_erro))
+{
+    <div class="alert alert-danger">@_erro</div>
+}
+
+@if (_carregando)
+{
+    <div class="alert alert-light border">Carregando pacientes...</div>
+}
+else if (_pacientes.Count == 0)
+{
+    <div class="alert alert-warning">
+        Cadastre ao menos um paciente em <a href="pacientes">Pacientes</a> antes de registrar uma aferição.
+    </div>
+}
+else
+{
+    <div class="card shadow-sm" style="max-width: 680px;">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label">Paciente</label>
+                <select class="form-select" @bind="_pacienteId">
+                    @foreach (var p in _pacientes)
+                    {
+                        <option value="@p.Id">@p.Nome (Meta: @p.MetaMinimaMgDl–@p.MetaMaximaMgDl mg/dL)</option>
+                    }
+                </select>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label">Valor da Glicemia (mg/dL)</label>
+                    <input type="number" class="form-control form-control-lg" @bind="_valorMgDl" min="20" max="800" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Data e Hora</label>
+                    <input type="datetime-local" class="form-control form-control-lg" @bind="_dataHora" />
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label d-block">Momento da Aferição</label>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var m in Enum.GetValues<MomentoAfericaoDto>())
+                    {
+                        var selecionado = _momento == m;
+                        <button type="button"
+                                class="btn btn-sm @(selecionado ? "btn-primary" : "btn-outline-secondary")"
+                                @onclick="() => _momento = m">
+                            @GlicemiaFormatHelper.NomeMomento(m)
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label">Observação (opcional)</label>
+                <textarea class="form-control" rows="2" @bind="_observacao" placeholder="Ex.: Após caminhada, dose de insulina, sintomas..."></textarea>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button class="btn btn-success" @onclick="SalvarAsync" disabled="@_salvando">
+                    @(_salvando ? "Registrando..." : "Registrar Aferição")
+                </button>
+                <a href="pacientes/@_pacienteId" class="btn btn-outline-secondary">Ver Histórico do Paciente</a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<PacienteResumoDto> _pacientes = [];
+    private Guid _pacienteId;
+    private int _valorMgDl = 105;
+    private DateTime _dataHora = DateTime.Now;
+    private MomentoAfericaoDto _momento = MomentoAfericaoDto.Jejum;
+    private string? _observacao;
+
+    private bool _carregando = true;
+    private bool _salvando;
+    private string? _erro;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _pacientes = await Api.ListarPacientesAsync();
+            if (_pacientes.Count > 0)
+                _pacienteId = _pacientes[0].Id;
+        }
+        catch (Exception ex)
+        {
+            _erro = ex.Message;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        _salvando = true;
+        _erro = null;
+        try
+        {
+            var offset = new DateTimeOffset(_dataHora, TimeZoneInfo.Local.GetUtcOffset(_dataHora));
+            var (_, err) = await Api.RegistrarAfericaoAsync(
+                new RegistrarAfericaoRequest(_pacienteId, _valorMgDl, offset, _momento, _observacao));
+
+            if (err is not null)
+            {
+                _erro = err;
+                return;
+            }
+
+            Navigation.NavigateTo($"pacientes/{_pacienteId}");
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+}

@@ -1,0 +1,38 @@
+.top-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.top-nav ::deep .top-nav-link {
+    padding: 0.45rem 0.95rem;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #475569;
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.top-nav ::deep .top-nav-link:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+}
+
+.top-nav ::deep .top-nav-link.active {
+    background-color: #ccfbf1;
+    color: #0f766e;
+}
+
+.top-nav ::deep .top-nav-cta {
+    background: #0d9488;
+    color: #ffffff;
+    margin-left: 0.25rem;
+}
+
+.top-nav ::deep .top-nav-cta:hover,
+.top-nav ::deep .top-nav-cta.active {
+    background: #0f766e;
+    color: #ffffff;
+}

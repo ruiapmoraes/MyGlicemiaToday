@@ -1,0 +1,230 @@
+using MyGlicemiaToday.Application.Common;
+using MyGlicemiaToday.Application.Mappers;
+using MyGlicemiaToday.Contracts.Enums;
+using MyGlicemiaToday.Contracts.Pacientes;
+using MyGlicemiaToday.Domain.Entities;
+using MyGlicemiaToday.Domain.Enums;
+using MyGlicemiaToday.Domain.Exceptions;
+using MyGlicemiaToday.Domain.Repositories;
+
+namespace MyGlicemiaToday.Application.Pacientes;
+
+public interface IPacienteUseCases
+{
+    Task<IReadOnlyList<PacienteResumoDto>> ListarResumosAsync(CancellationToken cancellationToken = default);
+    Task<Result<PacienteDetalheAgrupadoDto>> ObterDetalheAgrupadoAsync(
+        Guid pacienteId,
+        int? dias = 30,
+        MomentoAfericaoDto? momentoFiltro = null,
+        CancellationToken cancellationToken = default);
+    Task<Result<PacienteResumoDto>> CriarAsync(CriarPacienteRequest request, CancellationToken cancellationToken = default);
+    Task<Result<PacienteResumoDto>> AtualizarAsync(Guid id, AtualizarPacienteRequest request, CancellationToken cancellationToken = default);
+    Task<Result<bool>> RemoverAsync(Guid id, CancellationToken cancellationToken = default);
+}
+
+public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : IPacienteUseCases
+{
+    public async Task<IReadOnlyList<PacienteResumoDto>> ListarResumosAsync(CancellationToken cancellationToken = default)
+    {
+        var pacientes = await pacienteRepository.ListarTodosAsync(cancellationToken);
+        var limite7Dias = DateTimeOffset.UtcNow.AddDays(-7);
+
+        return pacientes
+            .Select(p => CriarResumo(p, limite7Dias))
+            .OrderBy(p => p.Nome)
+            .ToList();
+    }
+
+    public async Task<Result<PacienteDetalheAgrupadoDto>> ObterDetalheAgrupadoAsync(
+        Guid pacienteId,
+        int? dias = 30,
+        MomentoAfericaoDto? momentoFiltro = null,
+        CancellationToken cancellationToken = default)
+    {
+        DateTimeOffset? inicio = dias is > 0
+            ? DateTimeOffset.UtcNow.Date.AddDays(-(dias.Value - 1))
+            : null;
+
+        var paciente = await pacienteRepository.ObterPorIdComAfericoesAsync(
+            pacienteId,
+            inicio,
+            fim: null,
+            cancellationToken);
+
+        if (paciente is null)
+            return Result<PacienteDetalheAgrupadoDto>.Failure("Paciente não encontrado.", ErrorType.NotFound);
+
+        var afericoesFiltradas = paciente.Afericoes.AsEnumerable();
+        if (momentoFiltro.HasValue)
+        {
+            var momentoDomain = momentoFiltro.Value.ToDomain();
+            afericoesFiltradas = afericoesFiltradas.Where(a => a.Momento == momentoDomain);
+        }
+
+        var listaAfericoes = afericoesFiltradas
+            .OrderByDescending(a => a.DataHoraAfericao)
+            .ToList();
+
+        var resumoPeriodo = CalcularResumoPeriodo(paciente, listaAfericoes);
+
+        var diasAgrupados = listaAfericoes
+            .GroupBy(a => DateOnly.FromDateTime(a.DataHoraAfericao.LocalDateTime))
+            .OrderByDescending(g => g.Key)
+            .Select(g =>
+            {
+                var afericoesDoDia = g
+                    .OrderBy(a => a.DataHoraAfericao)
+                    .Select(a => a.ToDto(paciente))
+                    .ToList();
+
+                return new AfericoesPorDiaDto(
+                    g.Key,
+                    Math.Round(g.Average(a => a.ValorMgDl), 1),
+                    g.Min(a => a.ValorMgDl),
+                    g.Max(a => a.ValorMgDl),
+                    afericoesDoDia);
+            })
+            .ToList();
+
+        var detalhe = new PacienteDetalheAgrupadoDto(
+            paciente.Id,
+            paciente.Nome,
+            paciente.DataNascimento,
+            paciente.TipoPerfil.ToDto(),
+            paciente.MetaMinimaMgDl,
+            paciente.MetaMaximaMgDl,
+            paciente.Observacoes,
+            resumoPeriodo,
+            diasAgrupados);
+
+        return Result<PacienteDetalheAgrupadoDto>.Success(detalhe);
+    }
+
+    public async Task<Result<PacienteResumoDto>> CriarAsync(CriarPacienteRequest request, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var paciente = new Paciente(
+                request.Nome,
+                request.DataNascimento,
+                request.TipoPerfil.ToDomain(),
+                request.MetaMinimaMgDl,
+                request.MetaMaximaMgDl,
+                request.Observacoes);
+
+            await pacienteRepository.AdicionarAsync(paciente, cancellationToken);
+            await pacienteRepository.SalvarAlteracoesAsync(cancellationToken);
+
+            return Result<PacienteResumoDto>.Success(CriarResumo(paciente, DateTimeOffset.UtcNow.AddDays(-7)));
+        }
+        catch (DomainException ex)
+        {
+            return Result<PacienteResumoDto>.Failure(ex.Message, ErrorType.Validation);
+        }
+    }
+
+    public async Task<Result<PacienteResumoDto>> AtualizarAsync(
+        Guid id,
+        AtualizarPacienteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var paciente = await pacienteRepository.ObterPorIdComAfericoesAsync(id, cancellationToken: cancellationToken);
+        if (paciente is null)
+            return Result<PacienteResumoDto>.Failure("Paciente não encontrado.", ErrorType.NotFound);
+
+        try
+        {
+            paciente.Atualizar(
+                request.Nome,
+                request.DataNascimento,
+                request.TipoPerfil.ToDomain(),
+                request.MetaMinimaMgDl,
+                request.MetaMaximaMgDl,
+                request.Observacoes);
+
+            await pacienteRepository.SalvarAlteracoesAsync(cancellationToken);
+            return Result<PacienteResumoDto>.Success(CriarResumo(paciente, DateTimeOffset.UtcNow.AddDays(-7)));
+        }
+        catch (DomainException ex)
+        {
+            return Result<PacienteResumoDto>.Failure(ex.Message, ErrorType.Validation);
+        }
+    }
+
+    public async Task<Result<bool>> RemoverAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var paciente = await pacienteRepository.ObterPorIdAsync(id, cancellationToken);
+        if (paciente is null)
+            return Result<bool>.Failure("Paciente não encontrado.", ErrorType.NotFound);
+
+        await pacienteRepository.RemoverAsync(paciente, cancellationToken);
+        await pacienteRepository.SalvarAlteracoesAsync(cancellationToken);
+        return Result<bool>.Success(true);
+    }
+
+    internal static PacienteResumoDto CriarResumo(Paciente paciente, DateTimeOffset limite7Dias)
+    {
+        var ultima = paciente.Afericoes
+            .OrderByDescending(a => a.DataHoraAfericao)
+            .FirstOrDefault();
+
+        var ultimos7Dias = paciente.Afericoes
+            .Where(a => a.DataHoraAfericao >= limite7Dias)
+            .ToList();
+
+        double? media7Dias = ultimos7Dias.Count > 0
+            ? Math.Round(ultimos7Dias.Average(a => a.ValorMgDl), 1)
+            : null;
+
+        return new PacienteResumoDto(
+            paciente.Id,
+            paciente.Nome,
+            paciente.DataNascimento,
+            paciente.TipoPerfil.ToDto(),
+            paciente.MetaMinimaMgDl,
+            paciente.MetaMaximaMgDl,
+            paciente.Afericoes.Count,
+            ultima?.ValorMgDl,
+            ultima?.DataHoraAfericao,
+            ultima is not null ? paciente.ClassificarValor(ultima.ValorMgDl).ToDto() : null,
+            media7Dias);
+    }
+
+    private static ResumoPeriodoDto CalcularResumoPeriodo(Paciente paciente, IReadOnlyList<AfericaoGlicemia> afericoes)
+    {
+        if (afericoes.Count == 0)
+            return new ResumoPeriodoDto(0, null, null, null, 0, 0, 0);
+
+        var dentroDaMeta = 0;
+        var hipoglicemia = 0;
+        var hiperglicemia = 0;
+
+        foreach (var afericao in afericoes)
+        {
+            var classificacao = paciente.ClassificarValor(afericao.ValorMgDl);
+            switch (classificacao)
+            {
+                case ClassificacaoGlicemica.DentroDaMeta:
+                    dentroDaMeta++;
+                    break;
+                case ClassificacaoGlicemica.Hipoglicemia:
+                    hipoglicemia++;
+                    break;
+                case ClassificacaoGlicemica.Hiperglicemia:
+                    hiperglicemia++;
+                    break;
+            }
+        }
+
+        var percentualNaMeta = Math.Round((double)dentroDaMeta / afericoes.Count * 100.0, 1);
+
+        return new ResumoPeriodoDto(
+            afericoes.Count,
+            Math.Round(afericoes.Average(a => a.ValorMgDl), 1),
+            afericoes.Min(a => a.ValorMgDl),
+            afericoes.Max(a => a.ValorMgDl),
+            percentualNaMeta,
+            hipoglicemia,
+            hiperglicemia);
+    }
+}

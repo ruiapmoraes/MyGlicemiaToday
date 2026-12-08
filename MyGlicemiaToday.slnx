@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MyGlicemiaToday.Api/MyGlicemiaToday.Api.csproj" />
+    <Project Path="src/MyGlicemiaToday.Application/MyGlicemiaToday.Application.csproj" />
+    <Project Path="src/MyGlicemiaToday.Client/MyGlicemiaToday.Client.csproj" />
+    <Project Path="src/MyGlicemiaToday.Contracts/MyGlicemiaToday.Contracts.csproj" />
+    <Project Path="src/MyGlicemiaToday.Domain/MyGlicemiaToday.Domain.csproj" />
+    <Project Path="src/MyGlicemiaToday.Infrastructure/MyGlicemiaToday.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MyGlicemiaToday.IntegrationTests/MyGlicemiaToday.IntegrationTests.csproj" />
+    <Project Path="tests/MyGlicemiaToday.UnitTests/MyGlicemiaToday.UnitTests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,164 @@
+﻿@page "/"
+@inject GlicemiaApiClient Api
+
+<PageTitle>Dashboard - My Glicemia Today</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 mb-1">Monitoramento Glicêmico</h1>
+        <p class="text-muted mb-0">Visão geral dos pacientes e aferições recentes</p>
+    </div>
+    <a href="afericoes/nova" class="btn btn-primary">+ Nova Aferição</a>
+</div>
+
+@if (_carregando)
+{
+    <div class="alert alert-light border">Carregando dados do painel...</div>
+}
+else if (_erro is not null)
+{
+    <div class="alert alert-danger">@_erro</div>
+}
+else if (_dashboard is not null)
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 bg-light">
+                <div class="card-body">
+                    <div class="text-muted small">Pacientes Monitorados</div>
+                    <div class="fs-2 fw-bold">@_dashboard.TotalPacientes</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 bg-light">
+                <div class="card-body">
+                    <div class="text-muted small">Aferições Hoje</div>
+                    <div class="fs-2 fw-bold text-primary">@_dashboard.TotalAfericoesHoje</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 bg-light">
+                <div class="card-body">
+                    <div class="text-muted small">Alertas nas Últimas 24h</div>
+                    <div class="fs-2 fw-bold @(_dashboard.AlertasRecentes24h > 0 ? "text-danger" : "text-success")">
+                        @_dashboard.AlertasRecentes24h
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h2 class="h5 mb-0">Pacientes</h2>
+                    <a href="pacientes" class="btn btn-sm btn-outline-secondary">Gerenciar</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Paciente</th>
+                                <th>Meta (mg/dL)</th>
+                                <th>Última</th>
+                                <th>Média 7d</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in _dashboard.Pacientes)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold">@p.Nome</div>
+                                        <div class="small text-muted">@GlicemiaFormatHelper.NomePerfil(p.TipoPerfil)</div>
+                                    </td>
+                                    <td>@p.MetaMinimaMgDl – @p.MetaMaximaMgDl</td>
+                                    <td>
+                                        @if (p.UltimaAfericaoValor.HasValue && p.UltimaClassificacao.HasValue)
+                                        {
+                                            <span class="badge @GlicemiaFormatHelper.BadgeClassificacao(p.UltimaClassificacao.Value)">
+                                                @p.UltimaAfericaoValor mg/dL
+                                            </span>
+                                            <div class="small text-muted">
+                                                @p.UltimaAfericaoDataHora?.ToLocalTime().ToString("dd/MM HH:mm")
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">Sem registros</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @(p.MediaUltimos7Dias.HasValue ? $"{p.MediaUltimos7Dias:F1} mg/dL" : "—")
+                                    </td>
+                                    <td class="text-end">
+                                        <a href="pacientes/@p.Id" class="btn btn-sm btn-outline-primary">Histórico</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white">
+                    <h2 class="h5 mb-0">Últimas Aferições</h2>
+                </div>
+                <div class="list-group list-group-flush">
+                    @if (_dashboard.UltimasAfericoes.Count == 0)
+                    {
+                        <div class="list-group-item text-muted">Nenhuma aferição registrada ainda.</div>
+                    }
+                    else
+                    {
+                        @foreach (var item in _dashboard.UltimasAfericoes)
+                        {
+                            <a href="pacientes/@item.PacienteId" class="list-group-item list-group-item-action">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="fw-semibold">@item.NomePaciente</div>
+                                        <div class="small text-muted">
+                                            @item.DataHoraAfericao.ToLocalTime().ToString("dd/MM/yyyy HH:mm") • @GlicemiaFormatHelper.NomeMomento(item.Momento)
+                                        </div>
+                                    </div>
+                                    <span class="badge @GlicemiaFormatHelper.BadgeClassificacao(item.Classificacao) fs-6">
+                                        @item.ValorMgDl mg/dL
+                                    </span>
+                                </div>
+                            </a>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardResumoDto? _dashboard;
+    private bool _carregando = true;
+    private string? _erro;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _dashboard = await Api.ObterDashboardAsync();
+        }
+        catch (Exception ex)
+        {
+            _erro = $"Não foi possível carregar o painel: {ex.Message}";
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+}

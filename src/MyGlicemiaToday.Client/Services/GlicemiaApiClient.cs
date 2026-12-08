@@ -1,0 +1,92 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using MyGlicemiaToday.Contracts.Afericoes;
+using MyGlicemiaToday.Contracts.Dashboard;
+using MyGlicemiaToday.Contracts.Enums;
+using MyGlicemiaToday.Contracts.Pacientes;
+
+namespace MyGlicemiaToday.Client.Services;
+
+public sealed class GlicemiaApiClient(HttpClient http)
+{
+    public async Task<DashboardResumoDto?> ObterDashboardAsync(CancellationToken ct = default)
+        => await http.GetFromJsonAsync<DashboardResumoDto>("api/dashboard", ct);
+
+    public async Task<IReadOnlyList<PacienteResumoDto>> ListarPacientesAsync(CancellationToken ct = default)
+        => await http.GetFromJsonAsync<IReadOnlyList<PacienteResumoDto>>("api/pacientes", ct) ?? [];
+
+    public async Task<PacienteDetalheAgrupadoDto?> ObterPacienteDetalheAsync(
+        Guid id,
+        int dias = 30,
+        MomentoAfericaoDto? momento = null,
+        CancellationToken ct = default)
+    {
+        var url = $"api/pacientes/{id}?dias={dias}";
+        if (momento.HasValue)
+            url += $"&momento={(int)momento.Value}";
+
+        return await http.GetFromJsonAsync<PacienteDetalheAgrupadoDto>(url, ct);
+    }
+
+    public async Task<(PacienteResumoDto? Data, string? Error)> CriarPacienteAsync(
+        CriarPacienteRequest request,
+        CancellationToken ct = default)
+    {
+        var response = await http.PostAsJsonAsync("api/pacientes", request, ct);
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<PacienteResumoDto>(ct), null);
+
+        return (null, await ExtrairErroAsync(response, ct));
+    }
+
+    public async Task<(PacienteResumoDto? Data, string? Error)> AtualizarPacienteAsync(
+        Guid id,
+        AtualizarPacienteRequest request,
+        CancellationToken ct = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/pacientes/{id}", request, ct);
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<PacienteResumoDto>(ct), null);
+
+        return (null, await ExtrairErroAsync(response, ct));
+    }
+
+    public async Task<string?> RemoverPacienteAsync(Guid id, CancellationToken ct = default)
+    {
+        var response = await http.DeleteAsync($"api/pacientes/{id}", ct);
+        return response.IsSuccessStatusCode ? null : await ExtrairErroAsync(response, ct);
+    }
+
+    public async Task<(AfericaoDto? Data, string? Error)> RegistrarAfericaoAsync(
+        RegistrarAfericaoRequest request,
+        CancellationToken ct = default)
+    {
+        var response = await http.PostAsJsonAsync("api/afericoes", request, ct);
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<AfericaoDto>(ct), null);
+
+        return (null, await ExtrairErroAsync(response, ct));
+    }
+
+    public async Task<string?> RemoverAfericaoAsync(Guid id, CancellationToken ct = default)
+    {
+        var response = await http.DeleteAsync($"api/afericoes/{id}", ct);
+        return response.IsSuccessStatusCode ? null : await ExtrairErroAsync(response, ct);
+    }
+
+    private static async Task<string> ExtrairErroAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            if (json.TryGetProperty("error", out var err))
+                return err.GetString() ?? "Erro ao processar requisição.";
+        }
+        catch
+        {
+            // Ignora falha ao ler JSON de erro
+        }
+
+        return $"Erro HTTP {(int)response.StatusCode}.";
+    }
+}
