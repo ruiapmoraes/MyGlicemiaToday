@@ -11,11 +11,22 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? "Data Source=myglicemia.db";
+        var provider = configuration["DatabaseProvider"] ?? "Sqlite";
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
 
         services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlite(connectionString));
+        {
+            if (provider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase) ||
+                provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
+            {
+                options.UseNpgsql(connectionString
+                    ?? "Host=localhost;Port=5432;Database=myglicemia;Username=postgres;Password=postgres");
+            }
+            else
+            {
+                options.UseSqlite(connectionString ?? "Data Source=myglicemia.db");
+            }
+        });
 
         services.AddScoped<IPacienteRepository, PacienteRepository>();
         services.AddScoped<IAfericaoGlicemiaRepository, AfericaoGlicemiaRepository>();
