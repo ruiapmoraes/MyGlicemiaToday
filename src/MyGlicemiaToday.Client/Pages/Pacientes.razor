@@ -24,15 +24,19 @@
         </div>
         <div class="card-body">
             <div class="row g-3">
-                <div class="col-md-6">
+                <div class="col-md-5">
                     <label class="form-label">Nome completo</label>
                     <input class="form-control" @bind="_nome" placeholder="Ex.: Maria Clara" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Data de nascimento</label>
+                    <label class="form-label">Prontuário (UBS)</label>
+                    <input class="form-control" @bind="_prontuario" placeholder="Ex.: 78927" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Nascimento</label>
                     <input type="date" class="form-control" @bind="_dataNascimento" />
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label">Perfil</label>
                     <select class="form-select" @bind="_tipoPerfil">
                         @foreach (var perfil in Enum.GetValues<TipoPerfilDto>())
@@ -93,6 +97,10 @@ else
                             }
                         </div>
                         <div class="small text-muted mb-2">
+                            @if (!string.IsNullOrWhiteSpace(p.Prontuario))
+                            {
+                                <span>Prontuário: <strong>@p.Prontuario</strong><br /></span>
+                            }
                             Meta: <strong>@p.MetaMinimaMgDl – @p.MetaMaximaMgDl mg/dL</strong><br />
                             Total de aferições: <strong>@p.TotalAfericoes</strong><br />
                             Média (7d): <strong>@(p.MediaUltimos7Dias.HasValue ? $"{p.MediaUltimos7Dias:F1} mg/dL" : "—")</strong>
@@ -120,6 +128,7 @@ else
 
     private Guid? _editandoId;
     private string _nome = string.Empty;
+    private string? _prontuario;
     private DateOnly? _dataNascimento;
     private TipoPerfilDto _tipoPerfil = TipoPerfilDto.Tipo2;
     private int _metaMin = 70;
@@ -150,6 +159,7 @@ else
     {
         _editandoId = null;
         _nome = string.Empty;
+        _prontuario = null;
         _dataNascimento = null;
         _tipoPerfil = TipoPerfilDto.Tipo2;
         _metaMin = 70;
@@ -163,6 +173,7 @@ else
     {
         _editandoId = p.Id;
         _nome = p.Nome;
+        _prontuario = p.Prontuario;
         _dataNascimento = p.DataNascimento;
         _tipoPerfil = p.TipoPerfil;
         _metaMin = p.MetaMinimaMgDl;
@@ -184,14 +195,14 @@ else
             {
                 var (_, err) = await Api.AtualizarPacienteAsync(
                     _editandoId.Value,
-                    new AtualizarPacienteRequest(_nome, _dataNascimento, _tipoPerfil, _metaMin, _metaMax, _observacoes));
+                    new AtualizarPacienteRequest(_nome, _dataNascimento, _tipoPerfil, _metaMin, _metaMax, _prontuario, _observacoes));
 
                 if (err is not null) { _erro = err; return; }
             }
             else
             {
                 var (_, err) = await Api.CriarPacienteAsync(
-                    new CriarPacienteRequest(_nome, _dataNascimento, _tipoPerfil, _metaMin, _metaMax, _observacoes));
+                    new CriarPacienteRequest(_nome, _dataNascimento, _tipoPerfil, _metaMin, _metaMax, _prontuario, _observacoes));
 
                 if (err is not null) { _erro = err; return; }
             }

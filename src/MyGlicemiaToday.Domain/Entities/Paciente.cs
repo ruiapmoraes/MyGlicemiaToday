@@ -10,20 +10,29 @@ public sealed class Paciente
     private Paciente() { }
 
     public Paciente(
+        Guid unidadeSaudeId,
         string nome,
         DateOnly? dataNascimento,
         TipoPerfilGlicemico tipoPerfil,
         int metaMinimaMgDl = 70,
         int metaMaximaMgDl = 140,
+        string? prontuario = null,
         string? observacoes = null)
     {
+        if (unidadeSaudeId == Guid.Empty)
+            throw new DomainException("A unidade de saúde do paciente é obrigatória.");
+
         Id = Guid.NewGuid();
+        UnidadeSaudeId = unidadeSaudeId;
         CriadoEm = DateTimeOffset.UtcNow;
-        Atualizar(nome, dataNascimento, tipoPerfil, metaMinimaMgDl, metaMaximaMgDl, observacoes);
+        Atualizar(nome, dataNascimento, tipoPerfil, metaMinimaMgDl, metaMaximaMgDl, prontuario, observacoes);
     }
 
     public Guid Id { get; private set; }
+    public Guid UnidadeSaudeId { get; private set; }
+    public UnidadeSaude? UnidadeSaude { get; private set; }
     public string Nome { get; private set; } = string.Empty;
+    public string? Prontuario { get; private set; }
     public DateOnly? DataNascimento { get; private set; }
     public TipoPerfilGlicemico TipoPerfil { get; private set; }
     public int MetaMinimaMgDl { get; private set; }
@@ -39,6 +48,7 @@ public sealed class Paciente
         TipoPerfilGlicemico tipoPerfil,
         int metaMinimaMgDl,
         int metaMaximaMgDl,
+        string? prontuario,
         string? observacoes)
     {
         if (string.IsNullOrWhiteSpace(nome))
@@ -48,6 +58,10 @@ public sealed class Paciente
         if (nomeTrimmed.Length > 120)
             throw new DomainException("O nome do paciente deve ter no máximo 120 caracteres.");
 
+        var prontuarioTrimmed = string.IsNullOrWhiteSpace(prontuario) ? null : prontuario.Trim();
+        if (prontuarioTrimmed?.Length > 40)
+            throw new DomainException("O prontuário deve ter no máximo 40 caracteres.");
+
         if (metaMinimaMgDl < 40 || metaMinimaMgDl > 200)
             throw new DomainException("A meta mínima deve estar entre 40 e 200 mg/dL.");
 
@@ -55,6 +69,7 @@ public sealed class Paciente
             throw new DomainException("A meta máxima deve ser maior que a meta mínima e no máximo 350 mg/dL.");
 
         Nome = nomeTrimmed;
+        Prontuario = prontuarioTrimmed;
         DataNascimento = dataNascimento;
         TipoPerfil = tipoPerfil;
         MetaMinimaMgDl = metaMinimaMgDl;

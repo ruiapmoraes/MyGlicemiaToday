@@ -1,10 +1,14 @@
 using MyGlicemiaToday.Api.Endpoints;
+using MyGlicemiaToday.Api.Tenancy;
 using MyGlicemiaToday.Application;
+using MyGlicemiaToday.Application.Common;
 using MyGlicemiaToday.Infrastructure;
 using MyGlicemiaToday.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddScoped<HttpTenantContext>();
+builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<HttpTenantContext>());
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddOpenApi();
@@ -25,6 +29,7 @@ if (!app.Environment.IsEnvironment("Testing"))
 
 app.UseHttpsRedirection();
 app.MapStaticAssets();
+app.UseMiddleware<TenantResolutionMiddleware>();
 
 app.MapGlicemiaEndpoints();
 app.MapFallbackToFile("index.html");

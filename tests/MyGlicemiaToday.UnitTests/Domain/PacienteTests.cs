@@ -6,10 +6,20 @@ namespace MyGlicemiaToday.UnitTests.Domain;
 
 public sealed class PacienteTests
 {
+    private static readonly Guid UnidadeIdPadrao = Guid.NewGuid();
+
+    [Fact]
+    public void CriarPaciente_SemUnidadeSaude_DeveLancarDomainException()
+    {
+        var act = () => new Paciente(Guid.Empty, "Maria", null, TipoPerfilGlicemico.Tipo2);
+
+        Assert.Throws<DomainException>(act);
+    }
+
     [Fact]
     public void CriarPaciente_ComNomeVazio_DeveLancarDomainException()
     {
-        var act = () => new Paciente("   ", null, TipoPerfilGlicemico.Tipo2);
+        var act = () => new Paciente(UnidadeIdPadrao, "   ", null, TipoPerfilGlicemico.Tipo2);
 
         Assert.Throws<DomainException>(act);
     }
@@ -20,7 +30,7 @@ public sealed class PacienteTests
     [InlineData(70, 351)]
     public void CriarPaciente_ComMetasInvalidas_DeveLancarDomainException(int min, int max)
     {
-        var act = () => new Paciente("Maria", null, TipoPerfilGlicemico.Tipo2, min, max);
+        var act = () => new Paciente(UnidadeIdPadrao, "Maria", null, TipoPerfilGlicemico.Tipo2, min, max);
 
         Assert.Throws<DomainException>(act);
     }
@@ -33,7 +43,7 @@ public sealed class PacienteTests
     [InlineData(210, ClassificacaoGlicemica.Hiperglicemia)]
     public void ClassificarValor_DeveRetornarClassificacaoEsperada(int valor, ClassificacaoGlicemica esperado)
     {
-        var paciente = new Paciente("João", null, TipoPerfilGlicemico.Tipo1, 70, 140);
+        var paciente = new Paciente(UnidadeIdPadrao, "João", null, TipoPerfilGlicemico.Tipo1, 70, 140);
 
         var resultado = paciente.ClassificarValor(valor);
 
@@ -45,9 +55,17 @@ public sealed class PacienteTests
     [InlineData(801)]
     public void RegistrarAfericao_ForaDaFaixaFisiologica_DeveLancarDomainException(int valorInvalido)
     {
-        var paciente = new Paciente("Ana", null, TipoPerfilGlicemico.Gestacional, 65, 120);
+        var paciente = new Paciente(UnidadeIdPadrao, "Ana", null, TipoPerfilGlicemico.Gestacional, 65, 120);
 
         var act = () => paciente.RegistrarAfericao(valorInvalido, DateTimeOffset.UtcNow, MomentoAfericao.Jejum);
+
+        Assert.Throws<DomainException>(act);
+    }
+
+    [Fact]
+    public void CriarUnidadeSaude_ComUfInvalida_DeveLancarDomainException()
+    {
+        var act = () => new UnidadeSaude("UBS Centro", "123", "Guarulhos", "SAO");
 
         Assert.Throws<DomainException>(act);
     }

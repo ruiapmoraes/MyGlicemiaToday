@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyGlicemiaToday.Application.Export;
+using MyGlicemiaToday.Application.Localidades;
 using MyGlicemiaToday.Domain.Repositories;
 using MyGlicemiaToday.Infrastructure.Export;
+using MyGlicemiaToday.Infrastructure.ExternalServices;
 using MyGlicemiaToday.Infrastructure.Persistence;
 using MyGlicemiaToday.Infrastructure.Repositories;
 
@@ -30,9 +32,17 @@ public static class DependencyInjection
             }
         });
 
+        services.AddScoped<IUnidadeSaudeRepository, UnidadeSaudeRepository>();
         services.AddScoped<IPacienteRepository, PacienteRepository>();
         services.AddScoped<IAfericaoGlicemiaRepository, AfericaoGlicemiaRepository>();
         services.AddScoped<IPacienteExportService, PacienteExportService>();
+
+        services.AddMemoryCache();
+        services.AddHttpClient<ILocalidadesService, IbgeLocalidadesService>(client =>
+        {
+            client.BaseAddress = new Uri("https://servicodados.ibge.gov.br/api/v1/localidades/");
+            client.Timeout = TimeSpan.FromSeconds(8);
+        });
 
         return services;
     }
