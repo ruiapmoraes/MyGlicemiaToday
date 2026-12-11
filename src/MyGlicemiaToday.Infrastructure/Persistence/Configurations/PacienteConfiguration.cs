@@ -13,9 +13,22 @@ public sealed class PacienteConfiguration : IEntityTypeConfiguration<Paciente>
 
         builder.HasKey(p => p.Id);
 
+        builder.Property(p => p.UnidadeSaudeId)
+            .IsRequired();
+
         builder.Property(p => p.Nome)
             .IsRequired()
             .HasMaxLength(120);
+
+        builder.Property(p => p.Prontuario)
+            .HasMaxLength(40);
+
+        builder.HasOne(p => p.UnidadeSaude)
+            .WithMany()
+            .HasForeignKey(p => p.UnidadeSaudeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(p => p.UnidadeSaudeId);
 
         builder.Property(p => p.DataNascimento);
 

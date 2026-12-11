@@ -2,10 +2,13 @@ using MyGlicemiaToday.Application.Afericoes;
 using MyGlicemiaToday.Application.Common;
 using MyGlicemiaToday.Application.Dashboard;
 using MyGlicemiaToday.Application.Export;
+using MyGlicemiaToday.Application.Localidades;
 using MyGlicemiaToday.Application.Pacientes;
+using MyGlicemiaToday.Application.Unidades;
 using MyGlicemiaToday.Contracts.Afericoes;
 using MyGlicemiaToday.Contracts.Enums;
 using MyGlicemiaToday.Contracts.Pacientes;
+using MyGlicemiaToday.Contracts.Unidades;
 
 namespace MyGlicemiaToday.Api.Endpoints;
 
@@ -18,6 +21,49 @@ public static class GlicemiaEndpoints
         api.MapGet("/dashboard", async (IDashboardUseCases useCases, CancellationToken ct) =>
             Results.Ok(await useCases.ObterResumoAsync(ct)))
             .WithName("ObterDashboard");
+
+        var localidades = api.MapGroup("/localidades");
+
+        localidades.MapGet("/estados", async (ILocalidadesService service, CancellationToken ct) =>
+            Results.Ok(await service.ListarEstadosAsync(ct)))
+            .WithName("ListarEstadosBrasil");
+
+        localidades.MapGet("/estados/{uf}/cidades", async (string uf, ILocalidadesService service, CancellationToken ct) =>
+            Results.Ok(await service.ListarCidadesPorUfAsync(uf, ct)))
+            .WithName("ListarCidadesPorUf");
+
+        var unidades = api.MapGroup("/unidades");
+
+        unidades.MapGet("/", async (IUnidadeSaudeUseCases useCases, CancellationToken ct) =>
+            Results.Ok(await useCases.ListarAsync(ct)))
+            .WithName("ListarUnidades");
+
+        unidades.MapGet("/{id:guid}", async (Guid id, IUnidadeSaudeUseCases useCases, CancellationToken ct) =>
+        {
+            var result = await useCases.ObterPorIdAsync(id, ct);
+            return result.ToHttpResult();
+        }).WithName("ObterUnidadePorId");
+
+        unidades.MapPost("/", async (
+            CriarUnidadeSaudeRequest request,
+            IUnidadeSaudeUseCases useCases,
+            CancellationToken ct) =>
+        {
+            var result = await useCases.CriarAsync(request, ct);
+            return result.IsSuccess
+                ? Results.Created($"/api/unidades/{result.Value!.Id}", result.Value)
+                : result.ToHttpError();
+        }).WithName("CriarUnidade");
+
+        unidades.MapPut("/{id:guid}", async (
+            Guid id,
+            AtualizarUnidadeSaudeRequest request,
+            IUnidadeSaudeUseCases useCases,
+            CancellationToken ct) =>
+        {
+            var result = await useCases.AtualizarAsync(id, request, ct);
+            return result.ToHttpResult();
+        }).WithName("AtualizarUnidade");
 
         var pacientes = api.MapGroup("/pacientes");
 
@@ -42,13 +88,15 @@ public static class GlicemiaEndpoints
             MomentoAfericaoDto? momento,
             IPacienteUseCases useCases,
             IPacienteExportService exportService,
-            CancellationToken ct) =>
+            bool mascararNome = false,
+            CancellationToken ct = default) =>
         {
             var result = await useCases.ObterDetalheAgrupadoAsync(id, dias, momento, ct);
             if (!result.IsSuccess)
                 return result.ToHttpError();
 
-            var file = exportService.ExportarExcel(result.Value!);
+            var detalhe = AnonimizarRelatorio.AplicarMascaraSeSolicitado(result.Value!, mascararNome);
+            var file = exportService.ExportarExcel(detalhe);
             return Results.File(file.Content, file.ContentType, file.FileName);
         }).WithName("ExportarPacienteExcel");
 
@@ -58,13 +106,15 @@ public static class GlicemiaEndpoints
             MomentoAfericaoDto? momento,
             IPacienteUseCases useCases,
             IPacienteExportService exportService,
-            CancellationToken ct) =>
+            bool mascararNome = false,
+            CancellationToken ct = default) =>
         {
             var result = await useCases.ObterDetalheAgrupadoAsync(id, dias, momento, ct);
             if (!result.IsSuccess)
                 return result.ToHttpError();
 
-            var file = exportService.ExportarPdf(result.Value!);
+            var detalhe = AnonimizarRelatorio.AplicarMascaraSeSolicitado(result.Value!, mascararNome);
+            var file = exportService.ExportarPdf(detalhe);
             return Results.File(file.Content, file.ContentType, file.FileName);
         }).WithName("ExportarPacientePdf");
 
@@ -76,13 +126,18 @@ public static class GlicemiaEndpoints
             string? prontuario,
             IPacienteUseCases useCases,
             IPacienteExportService exportService,
-            CancellationToken ct) =>
+            bool mascararNome = false,
+            CancellationToken ct = default) =>
         {
             var result = await useCases.ObterDetalheMensalAsync(id, ano, mes, ct);
             if (!result.IsSuccess)
                 return result.ToHttpError();
 
-            var file = exportService.ExportarPdfMapaMensalAmgc(result.Value!, ano, mes, unidade, prontuario);
+            var detalhe = AnonimizarRelatorio.AplicarMascaraSeSolicitado(result.Value!, mascararNome);
+            var unidadeEfetiva = string.IsNullOrWhiteSpace(unidade) ? detalhe.NomeUnidadeSaude : unidade;
+            var prontuarioEfetivo = string.IsNullOrWhiteSpace(prontuario) ? detalhe.Prontuario : prontuario;
+
+            var file = exportService.ExportarPdfMapaMensalAmgc(detalhe, ano, mes, unidadeEfetiva, prontuarioEfetivo);
             return Results.File(file.Content, file.ContentType, file.FileName);
         }).WithName("ExportarMapaMensalAmgcPdf");
 

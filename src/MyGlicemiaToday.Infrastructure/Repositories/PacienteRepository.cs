@@ -10,6 +10,7 @@ public sealed class PacienteRepository(AppDbContext dbContext) : IPacienteReposi
     public async Task<IReadOnlyList<Paciente>> ListarTodosAsync(CancellationToken cancellationToken = default)
     {
         return await dbContext.Pacientes
+            .Include(p => p.UnidadeSaude)
             .Include(p => p.Afericoes)
             .AsNoTracking()
             .ToListAsync(cancellationToken);
@@ -18,6 +19,7 @@ public sealed class PacienteRepository(AppDbContext dbContext) : IPacienteReposi
     public async Task<Paciente?> ObterPorIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await dbContext.Pacientes
+            .Include(p => p.UnidadeSaude)
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
     }
 
@@ -27,7 +29,9 @@ public sealed class PacienteRepository(AppDbContext dbContext) : IPacienteReposi
         DateTimeOffset? fim = null,
         CancellationToken cancellationToken = default)
     {
-        var query = dbContext.Pacientes.AsQueryable();
+        var query = dbContext.Pacientes
+            .Include(p => p.UnidadeSaude)
+            .AsQueryable();
 
         if (inicio.HasValue && fim.HasValue)
         {

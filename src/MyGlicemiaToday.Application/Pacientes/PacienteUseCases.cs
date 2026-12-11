@@ -27,7 +27,10 @@ public interface IPacienteUseCases
     Task<Result<bool>> RemoverAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
-public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : IPacienteUseCases
+public sealed class PacienteUseCases(
+    IPacienteRepository pacienteRepository,
+    IUnidadeSaudeRepository unidadeSaudeRepository,
+    ITenantContext tenantContext) : IPacienteUseCases
 {
     public async Task<IReadOnlyList<PacienteResumoDto>> ListarResumosAsync(CancellationToken cancellationToken = default)
     {
@@ -133,7 +136,10 @@ public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : I
 
         return new PacienteDetalheAgrupadoDto(
             paciente.Id,
+            paciente.UnidadeSaudeId,
+            paciente.UnidadeSaude?.Nome,
             paciente.Nome,
+            paciente.Prontuario,
             paciente.DataNascimento,
             paciente.TipoPerfil.ToDto(),
             paciente.MetaMinimaMgDl,
@@ -145,20 +151,33 @@ public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : I
 
     public async Task<Result<PacienteResumoDto>> CriarAsync(CriarPacienteRequest request, CancellationToken cancellationToken = default)
     {
+        if (!tenantContext.UnidadeSaudeId.HasValue)
+            return Result<PacienteResumoDto>.Failure("Selecione uma unidade de saúde (X-Tenant-Id) para cadastrar o paciente.", ErrorType.Validation);
+
+        var unidade = await unidadeSaudeRepository.ObterPorIdAsync(tenantContext.UnidadeSaudeId.Value, cancellationToken);
+        if (unidade is null)
+            return Result<PacienteResumoDto>.Failure("Unidade de saúde informada não foi encontrada.", ErrorType.NotFound);
+
         try
         {
             var paciente = new Paciente(
+                unidade.Id,
                 request.Nome,
                 request.DataNascimento,
                 request.TipoPerfil.ToDomain(),
                 request.MetaMinimaMgDl,
                 request.MetaMaximaMgDl,
+                request.Prontuario,
                 request.Observacoes);
 
             await pacienteRepository.AdicionarAsync(paciente, cancellationToken);
             await pacienteRepository.SalvarAlteracoesAsync(cancellationToken);
 
-            return Result<PacienteResumoDto>.Success(CriarResumo(paciente, DateTimeOffset.UtcNow.AddDays(-7)));
+            var resumo = CriarResumo(paciente, DateTimeOffset.UtcNow.AddDays(-7)) with
+            {
+                NomeUnidadeSaude = unidade.Nome
+            };
+            return Result<PacienteResumoDto>.Success(resumo);
         }
         catch (DomainException ex)
         {
@@ -183,6 +202,7 @@ public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : I
                 request.TipoPerfil.ToDomain(),
                 request.MetaMinimaMgDl,
                 request.MetaMaximaMgDl,
+                request.Prontuario,
                 request.Observacoes);
 
             await pacienteRepository.SalvarAlteracoesAsync(cancellationToken);
@@ -221,7 +241,10 @@ public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : I
 
         return new PacienteResumoDto(
             paciente.Id,
+            paciente.UnidadeSaudeId,
+            paciente.UnidadeSaude?.Nome,
             paciente.Nome,
+            paciente.Prontuario,
             paciente.DataNascimento,
             paciente.TipoPerfil.ToDto(),
             paciente.MetaMinimaMgDl,

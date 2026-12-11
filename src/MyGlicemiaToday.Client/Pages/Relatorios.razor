@@ -35,7 +35,7 @@ else
         <div class="card-body">
             <div class="mb-3">
                 <label class="form-label fw-semibold">Paciente</label>
-                <select class="form-select" @bind="_pacienteId">
+                <select class="form-select" @bind="_pacienteId" @bind:after="PreencherDadosDoPaciente">
                     @foreach (var p in _pacientes)
                     {
                         <option value="@p.Id">@p.Nome (@GlicemiaFormatHelper.NomePerfil(p.TipoPerfil))</option>
@@ -128,6 +128,13 @@ else
                 </div>
             }
 
+            <div class="form-check mb-4">
+                <input class="form-check-input" type="checkbox" id="chkMascararNome" @bind="_mascararNome" />
+                <label class="form-check-label" for="chkMascararNome">
+                    Mascarar nome do paciente (modo demonstração / LGPD)
+                </label>
+            </div>
+
             <button class="btn btn-primary" @onclick="GerarRelatorioAsync" disabled="@_gerando">
                 @(_gerando ? "Gerando arquivo..." : "Gerar e Baixar Relatório")
             </button>
@@ -146,6 +153,7 @@ else
     private int _anoAmgc = DateTime.Now.Year;
     private string? _unidade;
     private string? _prontuario;
+    private bool _mascararNome;
 
     private bool _carregando = true;
     private bool _gerando;
@@ -158,7 +166,10 @@ else
         {
             _pacientes = await Api.ListarPacientesAsync();
             if (_pacientes.Count > 0)
+            {
                 _pacienteId = _pacientes[0].Id;
+                PreencherDadosDoPaciente();
+            }
         }
         catch (Exception ex)
         {
@@ -168,6 +179,16 @@ else
         {
             _carregando = false;
         }
+    }
+
+    private void PreencherDadosDoPaciente()
+    {
+        var paciente = _pacientes.FirstOrDefault(p => p.Id == _pacienteId);
+        if (paciente is null)
+            return;
+
+        _unidade = paciente.NomeUnidadeSaude;
+        _prontuario = paciente.Prontuario;
     }
 
     private async Task GerarRelatorioAsync()
@@ -187,7 +208,8 @@ else
                     _anoAmgc,
                     _mesAmgc,
                     _unidade,
-                    _prontuario);
+                    _prontuario,
+                    _mascararNome);
             }
             else
             {
@@ -199,7 +221,8 @@ else
                     _pacienteId,
                     _formato,
                     _dias,
-                    momento);
+                    momento,
+                    _mascararNome);
             }
 
             if (resultado.err is not null || resultado.bytes is null || resultado.contentType is null || resultado.fileName is null)

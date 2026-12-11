@@ -3,12 +3,44 @@ using System.Text.Json;
 using MyGlicemiaToday.Contracts.Afericoes;
 using MyGlicemiaToday.Contracts.Dashboard;
 using MyGlicemiaToday.Contracts.Enums;
+using MyGlicemiaToday.Contracts.Localidades;
 using MyGlicemiaToday.Contracts.Pacientes;
+using MyGlicemiaToday.Contracts.Unidades;
 
 namespace MyGlicemiaToday.Client.Services;
 
 public sealed class GlicemiaApiClient(HttpClient http)
 {
+    public async Task<IReadOnlyList<EstadoDto>> ListarEstadosAsync(CancellationToken ct = default)
+        => await http.GetFromJsonAsync<IReadOnlyList<EstadoDto>>("api/localidades/estados", ct) ?? [];
+
+    public async Task<IReadOnlyList<CidadeDto>> ListarCidadesPorUfAsync(string uf, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<IReadOnlyList<CidadeDto>>($"api/localidades/estados/{Uri.EscapeDataString(uf)}/cidades", ct) ?? [];
+    public async Task<IReadOnlyList<UnidadeSaudeDto>> ListarUnidadesAsync(CancellationToken ct = default)
+        => await http.GetFromJsonAsync<IReadOnlyList<UnidadeSaudeDto>>("api/unidades", ct) ?? [];
+
+    public async Task<(UnidadeSaudeDto? Data, string? Error)> CriarUnidadeAsync(
+        CriarUnidadeSaudeRequest request,
+        CancellationToken ct = default)
+    {
+        var response = await http.PostAsJsonAsync("api/unidades", request, ct);
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<UnidadeSaudeDto>(ct), null);
+
+        return (null, await ExtrairErroAsync(response, ct));
+    }
+
+    public async Task<(UnidadeSaudeDto? Data, string? Error)> AtualizarUnidadeAsync(
+        Guid id,
+        AtualizarUnidadeSaudeRequest request,
+        CancellationToken ct = default)
+    {
+        var response = await http.PutAsJsonAsync($"api/unidades/{id}", request, ct);
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<UnidadeSaudeDto>(ct), null);
+
+        return (null, await ExtrairErroAsync(response, ct));
+    }
     public async Task<DashboardResumoDto?> ObterDashboardAsync(CancellationToken ct = default)
         => await http.GetFromJsonAsync<DashboardResumoDto>("api/dashboard", ct);
 
@@ -79,9 +111,10 @@ public sealed class GlicemiaApiClient(HttpClient http)
         string formato,
         int dias,
         MomentoAfericaoDto? momento = null,
+        bool mascararNome = false,
         CancellationToken ct = default)
     {
-        var url = $"api/pacientes/{pacienteId}/exportar/{formato}?dias={dias}";
+        var url = $"api/pacientes/{pacienteId}/exportar/{formato}?dias={dias}&mascararNome={mascararNome.ToString().ToLowerInvariant()}";
         if (momento.HasValue)
             url += $"&momento={(int)momento.Value}";
 
@@ -104,9 +137,15 @@ public sealed class GlicemiaApiClient(HttpClient http)
         int mes,
         string? unidade,
         string? prontuario,
+        bool mascararNome = false,
         CancellationToken ct = default)
     {
-        var query = new List<string> { $"ano={ano}", $"mes={mes}" };
+        var query = new List<string>
+        {
+            $"ano={ano}",
+            $"mes={mes}",
+            $"mascararNome={mascararNome.ToString().ToLowerInvariant()}"
+        };
         if (!string.IsNullOrWhiteSpace(unidade))
             query.Add($"unidade={Uri.EscapeDataString(unidade.Trim())}");
         if (!string.IsNullOrWhiteSpace(prontuario))

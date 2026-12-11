@@ -1,4 +1,8 @@
 ﻿@inherits LayoutComponentBase
+@inject TenantState TenantState
+@inject GlicemiaApiClient Api
+@inject IJSRuntime JS
+@implements IDisposable
 
 <div class="app-shell">
     <header class="app-topbar">
@@ -18,8 +22,21 @@
 
             <NavMenu />
 
-            <div class="topbar-meta d-none d-md-flex">
-                <a href="https://github.com/ruiapmoraes" target="_blank" rel="noopener noreferrer" class="author-pill">
+            <div class="d-flex align-items-center gap-2">
+                @if (TenantState.Unidades.Count > 0)
+                {
+                    <select class="form-select form-select-sm"
+                            style="min-width: 170px;"
+                            aria-label="Unidade de Saúde"
+                            value="@(TenantState.UnidadeAtual?.Id.ToString() ?? string.Empty)"
+                            @onchange="OnUnidadeChangedAsync">
+                        @foreach (var u in TenantState.Unidades)
+                        {
+                            <option value="@u.Id">@u.Nome</option>
+                        }
+                    </select>
+                }
+                <a href="https://github.com/ruiapmoraes" target="_blank" rel="noopener noreferrer" class="author-pill d-none d-lg-inline-flex">
                     <span>@@ruiapmoraes</span>
                 </a>
             </div>
@@ -28,7 +45,34 @@
 
     <main class="app-main">
         <div class="app-container">
-            @Body
+            @if (!TenantState.Inicializado)
+            {
+                <div class="alert alert-light border">Carregando unidade de saúde...</div>
+            }
+            else
+            {
+                <div @key="TenantState.UnidadeAtual?.Id">
+                    @Body
+                </div>
+            }
         </div>
     </main>
 </div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        TenantState.OnChange += HandleTenantChange;
+        await TenantState.GarantirInicializadoAsync(Api, JS);
+    }
+
+    private async Task OnUnidadeChangedAsync(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+            await TenantState.SelecionarPorIdAsync(id, JS);
+    }
+
+    private void HandleTenantChange() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => TenantState.OnChange -= HandleTenantChange;
+}

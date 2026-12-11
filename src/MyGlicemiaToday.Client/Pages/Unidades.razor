@@ -1,0 +1,265 @@
+@page "/unidades"
+@inject GlicemiaApiClient Api
+@inject TenantState TenantState
+@inject IJSRuntime JS
+
+<PageTitle>Unidades de Saúde - My Glicemia Today</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 mb-1">Unidades de Saúde (Tenants)</h1>
+        <p class="text-muted mb-0">Cadastre postos de saúde (UBS) para isolar e organizar os pacientes por unidade</p>
+    </div>
+    <button class="btn btn-primary" @onclick="AbrirNovaAsync">+ Nova Unidade</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_erro))
+{
+    <div class="alert alert-danger">@_erro</div>
+}
+
+@if (_exibirFormulario)
+{
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h2 class="h5 mb-0">@(_editandoId.HasValue ? "Editar Unidade" : "Nova Unidade de Saúde")</h2>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label">Nome da Unidade</label>
+                    <input class="form-control" @bind="_nome" placeholder="Ex.: UBS Vila Galvão" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">CNES</label>
+                    <input class="form-control" @bind="_cnes" placeholder="Opcional" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">UF</label>
+                    <select class="form-select" @bind="_uf" @bind:after="OnUfAlteradaAsync">
+                        <option value="">Selecione...</option>
+                        @foreach (var estado in _estados)
+                        {
+                            <option value="@estado.Sigla">@estado.Sigla - @estado.Nome</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Cidade</label>
+                    @if (_carregandoCidades)
+                    {
+                        <select class="form-select" disabled>
+                            <option>Carregando cidades...</option>
+                        </select>
+                    }
+                    else if (_cidades.Count > 0)
+                    {
+                        <select class="form-select" @bind="_cidade">
+                            <option value="">Selecione a cidade...</option>
+                            @foreach (var c in _cidades)
+                            {
+                                <option value="@c.Nome">@c.Nome</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input class="form-control" @bind="_cidade" placeholder="Digite a cidade" />
+                    }
+                </div>
+            </div>
+            <div class="mt-3 d-flex gap-2">
+                <button class="btn btn-success" @onclick="SalvarAsync" disabled="@_salvando">
+                    @(_salvando ? "Salvando..." : "Salvar")
+                </button>
+                <button class="btn btn-outline-secondary" @onclick="() => _exibirFormulario = false">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_carregando)
+{
+    <div class="alert alert-light border">Carregando unidades...</div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var u in _unidades)
+        {
+            var ativaNoTopo = TenantState.UnidadeAtual?.Id == u.Id;
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h3 class="h5 mb-0">@u.Nome</h3>
+                            @if (ativaNoTopo)
+                            {
+                                <span class="badge bg-success">Selecionada</span>
+                            }
+                        </div>
+                        <div class="small text-muted">
+                            CNES: <strong>@(u.CodigoCnes ?? "—")</strong><br />
+                            Localidade: <strong>@(!string.IsNullOrWhiteSpace(u.Cidade) ? $"{u.Cidade}/{u.Uf}" : "—")</strong>
+                        </div>
+                    </div>
+                    <div class="card-footer bg-white d-flex justify-content-between">
+                        <button class="btn btn-sm @(ativaNoTopo ? "btn-outline-secondary" : "btn-primary")"
+                                disabled="@ativaNoTopo"
+                                @onclick="() => SelecionarAsync(u.Id)">
+                            @(ativaNoTopo ? "Em uso" : "Usar esta UBS")
+                        </button>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => EditarAsync(u)">Editar</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<UnidadeSaudeDto> _unidades = [];
+    private IReadOnlyList<EstadoDto> _estados = [];
+    private IReadOnlyList<CidadeDto> _cidades = [];
+    private bool _carregando = true;
+    private bool _carregandoCidades;
+    private bool _exibirFormulario;
+    private bool _salvando;
+    private string? _erro;
+
+    private Guid? _editandoId;
+    private string _nome = string.Empty;
+    private string? _cnes;
+    private string? _cidade;
+    private string? _uf;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        await GarantirEstadosCarregadosAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        _erro = null;
+        try
+        {
+            _unidades = await Api.ListarUnidadesAsync();
+        }
+        catch (Exception ex)
+        {
+            _erro = ex.Message;
+        }
+        finally
+        {
+            _carregando = false;
+        }
+    }
+
+    private async Task GarantirEstadosCarregadosAsync()
+    {
+        if (_estados.Count > 0)
+            return;
+
+        try
+        {
+            _estados = await Api.ListarEstadosAsync();
+        }
+        catch
+        {
+            // Ignora falha silenciosa; lista fica vazia se API estiver indisponível
+        }
+    }
+
+    private async Task AbrirNovaAsync()
+    {
+        await GarantirEstadosCarregadosAsync();
+        _editandoId = null;
+        _nome = string.Empty;
+        _cnes = null;
+        _cidade = null;
+        _uf = null;
+        _cidades = [];
+        _erro = null;
+        _exibirFormulario = true;
+    }
+
+    private async Task EditarAsync(UnidadeSaudeDto u)
+    {
+        await GarantirEstadosCarregadosAsync();
+        _editandoId = u.Id;
+        _nome = u.Nome;
+        _cnes = u.CodigoCnes;
+        _cidade = u.Cidade;
+        _uf = u.Uf;
+        _erro = null;
+        _exibirFormulario = true;
+
+        if (!string.IsNullOrWhiteSpace(_uf))
+            await CarregarCidadesAsync(_uf);
+        else
+            _cidades = [];
+    }
+
+    private async Task OnUfAlteradaAsync()
+    {
+        _cidade = null;
+        if (!string.IsNullOrWhiteSpace(_uf))
+            await CarregarCidadesAsync(_uf);
+        else
+            _cidades = [];
+    }
+
+    private async Task CarregarCidadesAsync(string uf)
+    {
+        _carregandoCidades = true;
+        try
+        {
+            _cidades = await Api.ListarCidadesPorUfAsync(uf);
+        }
+        catch
+        {
+            _cidades = [];
+        }
+        finally
+        {
+            _carregandoCidades = false;
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        _salvando = true;
+        _erro = null;
+        try
+        {
+            if (_editandoId.HasValue)
+            {
+                var (_, err) = await Api.AtualizarUnidadeAsync(
+                    _editandoId.Value,
+                    new AtualizarUnidadeSaudeRequest(_nome, _cnes, _cidade, _uf, true));
+                if (err is not null) { _erro = err; return; }
+            }
+            else
+            {
+                var (_, err) = await Api.CriarUnidadeAsync(
+                    new CriarUnidadeSaudeRequest(_nome, _cnes, _cidade, _uf));
+                if (err is not null) { _erro = err; return; }
+            }
+
+            _exibirFormulario = false;
+            await TenantState.RecarregarAsync(Api, JS);
+            await CarregarAsync();
+        }
+        finally
+        {
+            _salvando = false;
+        }
+    }
+
+    private async Task SelecionarAsync(Guid id)
+    {
+        await TenantState.SelecionarPorIdAsync(id, JS);
+    }
+}

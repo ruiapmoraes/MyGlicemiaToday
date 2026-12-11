@@ -9,6 +9,7 @@ public sealed record CriarPacienteRequest(
     TipoPerfilDto TipoPerfil,
     int MetaMinimaMgDl = 70,
     int MetaMaximaMgDl = 140,
+    string? Prontuario = null,
     string? Observacoes = null);
 
 public sealed record AtualizarPacienteRequest(
@@ -17,11 +18,15 @@ public sealed record AtualizarPacienteRequest(
     TipoPerfilDto TipoPerfil,
     int MetaMinimaMgDl,
     int MetaMaximaMgDl,
+    string? Prontuario = null,
     string? Observacoes = null);
 
 public sealed record PacienteResumoDto(
     Guid Id,
+    Guid UnidadeSaudeId,
+    string? NomeUnidadeSaude,
     string Nome,
+    string? Prontuario,
     DateOnly? DataNascimento,
     TipoPerfilDto TipoPerfil,
     int MetaMinimaMgDl,
@@ -50,7 +55,10 @@ public sealed record AfericoesPorDiaDto(
 
 public sealed record PacienteDetalheAgrupadoDto(
     Guid Id,
+    Guid UnidadeSaudeId,
+    string? NomeUnidadeSaude,
     string Nome,
+    string? Prontuario,
     DateOnly? DataNascimento,
     TipoPerfilDto TipoPerfil,
     int MetaMinimaMgDl,
