@@ -68,6 +68,24 @@ public static class GlicemiaEndpoints
             return Results.File(file.Content, file.ContentType, file.FileName);
         }).WithName("ExportarPacientePdf");
 
+        pacientes.MapGet("/{id:guid}/exportar/amgc-pdf", async (
+            Guid id,
+            int ano,
+            int mes,
+            string? unidade,
+            string? prontuario,
+            IPacienteUseCases useCases,
+            IPacienteExportService exportService,
+            CancellationToken ct) =>
+        {
+            var result = await useCases.ObterDetalheMensalAsync(id, ano, mes, ct);
+            if (!result.IsSuccess)
+                return result.ToHttpError();
+
+            var file = exportService.ExportarPdfMapaMensalAmgc(result.Value!, ano, mes, unidade, prontuario);
+            return Results.File(file.Content, file.ContentType, file.FileName);
+        }).WithName("ExportarMapaMensalAmgcPdf");
+
         pacientes.MapPost("/", async (
             CriarPacienteRequest request,
             IPacienteUseCases useCases,

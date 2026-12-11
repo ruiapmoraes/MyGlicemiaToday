@@ -98,6 +98,34 @@ public sealed class GlicemiaApiClient(HttpClient http)
         return (bytes, contentType, fileName, null);
     }
 
+    public async Task<(byte[]? Bytes, string? ContentType, string? FileName, string? Error)> BaixarMapaMensalAmgcAsync(
+        Guid pacienteId,
+        int ano,
+        int mes,
+        string? unidade,
+        string? prontuario,
+        CancellationToken ct = default)
+    {
+        var query = new List<string> { $"ano={ano}", $"mes={mes}" };
+        if (!string.IsNullOrWhiteSpace(unidade))
+            query.Add($"unidade={Uri.EscapeDataString(unidade.Trim())}");
+        if (!string.IsNullOrWhiteSpace(prontuario))
+            query.Add($"prontuario={Uri.EscapeDataString(prontuario.Trim())}");
+
+        var url = $"api/pacientes/{pacienteId}/exportar/amgc-pdf?{string.Join("&", query)}";
+        var response = await http.GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode)
+            return (null, null, null, await ExtrairErroAsync(response, ct));
+
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/pdf";
+        var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+            ?? $"mapa-amgc-{ano}{mes:00}.pdf";
+
+        return (bytes, contentType, fileName, null);
+    }
+
     private static async Task<string> ExtrairErroAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try

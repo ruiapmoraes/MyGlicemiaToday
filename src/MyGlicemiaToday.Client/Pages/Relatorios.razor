@@ -6,7 +6,7 @@
 
 <div class="mb-4">
     <h1 class="h3 mb-1">Gerar Relatório Glicêmico</h1>
-    <p class="text-muted mb-0">Escolha o paciente, o período e o formato de exportação (Excel ou PDF)</p>
+    <p class="text-muted mb-0">Escolha o paciente, o período e o formato de exportação (Excel, PDF ou Mapa Mensal UBS)</p>
 </div>
 
 @if (!string.IsNullOrEmpty(_erro))
@@ -31,7 +31,7 @@ else if (_pacientes.Count == 0)
 }
 else
 {
-    <div class="card shadow-sm" style="max-width: 680px;">
+    <div class="card shadow-sm" style="max-width: 720px;">
         <div class="card-body">
             <div class="mb-3">
                 <label class="form-label fw-semibold">Paciente</label>
@@ -43,44 +43,90 @@ else
                 </select>
             </div>
 
-            <div class="row g-3 mb-3">
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Período</label>
-                    <select class="form-select" @bind="_dias">
-                        <option value="7">Últimos 7 dias</option>
-                        <option value="14">Últimos 14 dias</option>
-                        <option value="30">Últimos 30 dias</option>
-                        <option value="90">Últimos 90 dias</option>
-                        <option value="0">Todo o histórico</option>
-                    </select>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Momento (opcional)</label>
-                    <select class="form-select" @bind="_momentoSelecionado">
-                        <option value="">Todos os momentos</option>
-                        @foreach (var m in Enum.GetValues<MomentoAfericaoDto>())
-                        {
-                            <option value="@m">@GlicemiaFormatHelper.NomeMomento(m)</option>
-                        }
-                    </select>
-                </div>
-            </div>
-
             <div class="mb-4">
                 <label class="form-label fw-semibold d-block">Tipo de Documento</label>
-                <div class="d-flex gap-2">
-                    <button type="button"
-                            class="btn @(_formato == "excel" ? "btn-success" : "btn-outline-secondary")"
-                            @onclick='() => _formato = "excel"'>
-                        Excel (.xlsx)
-                    </button>
+                <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn @(_formato == "pdf" ? "btn-danger" : "btn-outline-secondary")"
                             @onclick='() => _formato = "pdf"'>
-                        PDF (.pdf)
+                        Relatório Completo (PDF)
+                    </button>
+                    <button type="button"
+                            class="btn @(_formato == "excel" ? "btn-success" : "btn-outline-secondary")"
+                            @onclick='() => _formato = "excel"'>
+                        Planilha Excel (.xlsx)
+                    </button>
+                    <button type="button"
+                            class="btn @(_formato == "amgc-pdf" ? "btn-primary" : "btn-outline-secondary")"
+                            @onclick='() => _formato = "amgc-pdf"'>
+                        Mapa Mensal Posto de Saúde (AMGC)
                     </button>
                 </div>
             </div>
+
+            @if (_formato == "amgc-pdf")
+            {
+                <div class="alert alert-light border small mb-3">
+                    Gera a folha mensal oficial (dias 1 a 31, colunas Jejum, 2h após café, Antes/2h após almoço, Antes/2h após jantar, Ao deitar e Madrugada) pronta para impressão e entrega no posto de saúde.
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Mês</label>
+                        <select class="form-select" @bind="_mesAmgc">
+                            <option value="1">01 - Janeiro</option>
+                            <option value="2">02 - Fevereiro</option>
+                            <option value="3">03 - Março</option>
+                            <option value="4">04 - Abril</option>
+                            <option value="5">05 - Maio</option>
+                            <option value="6">06 - Junho</option>
+                            <option value="7">07 - Julho</option>
+                            <option value="8">08 - Agosto</option>
+                            <option value="9">09 - Setembro</option>
+                            <option value="10">10 - Outubro</option>
+                            <option value="11">11 - Novembro</option>
+                            <option value="12">12 - Dezembro</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold">Ano</label>
+                        <input type="number" class="form-control" @bind="_anoAmgc" min="2000" max="2100" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Unidade (opcional)</label>
+                        <input class="form-control" @bind="_unidade" placeholder="Ex.: UBS Central" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Prontuário (opcional)</label>
+                        <input class="form-control" @bind="_prontuario" placeholder="Ex.: 78927" />
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Período</label>
+                        <select class="form-select" @bind="_dias">
+                            <option value="7">Últimos 7 dias</option>
+                            <option value="14">Últimos 14 dias</option>
+                            <option value="30">Últimos 30 dias</option>
+                            <option value="90">Últimos 90 dias</option>
+                            <option value="0">Todo o histórico</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Momento (opcional)</label>
+                        <select class="form-select" @bind="_momentoSelecionado">
+                            <option value="">Todos os momentos</option>
+                            @foreach (var m in Enum.GetValues<MomentoAfericaoDto>())
+                            {
+                                <option value="@m">@GlicemiaFormatHelper.NomeMomento(m)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            }
 
             <button class="btn btn-primary" @onclick="GerarRelatorioAsync" disabled="@_gerando">
                 @(_gerando ? "Gerando arquivo..." : "Gerar e Baixar Relatório")
@@ -95,6 +141,11 @@ else
     private int _dias = 30;
     private string _momentoSelecionado = string.Empty;
     private string _formato = "pdf";
+
+    private int _mesAmgc = DateTime.Now.Month;
+    private int _anoAmgc = DateTime.Now.Year;
+    private string? _unidade;
+    private string? _prontuario;
 
     private bool _carregando = true;
     private bool _gerando;
@@ -127,24 +178,38 @@ else
 
         try
         {
-            MomentoAfericaoDto? momento = Enum.TryParse<MomentoAfericaoDto>(_momentoSelecionado, out var parsed)
-                ? parsed
-                : null;
+            (byte[]? bytes, string? contentType, string? fileName, string? err) resultado;
 
-            var (bytes, contentType, fileName, err) = await Api.BaixarRelatorioAsync(
-                _pacienteId,
-                _formato,
-                _dias,
-                momento);
-
-            if (err is not null || bytes is null || contentType is null || fileName is null)
+            if (_formato == "amgc-pdf")
             {
-                _erro = err ?? "Não foi possível gerar o relatório.";
+                resultado = await Api.BaixarMapaMensalAmgcAsync(
+                    _pacienteId,
+                    _anoAmgc,
+                    _mesAmgc,
+                    _unidade,
+                    _prontuario);
+            }
+            else
+            {
+                MomentoAfericaoDto? momento = Enum.TryParse<MomentoAfericaoDto>(_momentoSelecionado, out var parsed)
+                    ? parsed
+                    : null;
+
+                resultado = await Api.BaixarRelatorioAsync(
+                    _pacienteId,
+                    _formato,
+                    _dias,
+                    momento);
+            }
+
+            if (resultado.err is not null || resultado.bytes is null || resultado.contentType is null || resultado.fileName is null)
+            {
+                _erro = resultado.err ?? "Não foi possível gerar o relatório.";
                 return;
             }
 
-            await JS.InvokeVoidAsync("downloadFileFromBytes", fileName, contentType, bytes);
-            _sucesso = $"Relatório \"{fileName}\" gerado com sucesso.";
+            await JS.InvokeVoidAsync("downloadFileFromBytes", resultado.fileName, resultado.contentType, resultado.bytes);
+            _sucesso = $"Relatório \"{resultado.fileName}\" gerado com sucesso.";
         }
         catch (Exception ex)
         {
