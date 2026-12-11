@@ -38,7 +38,8 @@ public sealed class GlicemiaApiIntegrationTests : IClassFixture<GlicemiaApiFacto
         var paciente = await criarResp.Content.ReadFromJsonAsync<PacienteResumoDto>();
         Assert.NotNull(paciente);
 
-        var hoje = DateTimeOffset.Now;
+        var dataAtual = DateTime.Today;
+        var hoje = new DateTimeOffset(dataAtual.Year, dataAtual.Month, dataAtual.Day, 14, 0, 0, TimeZoneInfo.Local.GetUtcOffset(dataAtual));
         var a1 = await _client.PostAsJsonAsync("/api/afericoes",
             new RegistrarAfericaoRequest(paciente.Id, 92, hoje.AddHours(-4), MomentoAfericaoDto.Jejum));
         var a2 = await _client.PostAsJsonAsync("/api/afericoes",
@@ -79,6 +80,16 @@ public sealed class GlicemiaApiIntegrationTests : IClassFixture<GlicemiaApiFacto
         var pdfBytes = await pdfResp.Content.ReadAsByteArrayAsync();
         Assert.True(pdfBytes.Length > 100);
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 5));
+
+        var amgcResp = await _client.GetAsync(
+            $"/api/pacientes/{paciente.Id}/exportar/amgc-pdf?ano={hoje.Year}&mes={hoje.Month}&unidade=UBS%20Central&prontuario=78927");
+        Assert.Equal(HttpStatusCode.OK, amgcResp.StatusCode);
+        Assert.Equal("application/pdf", amgcResp.Content.Headers.ContentType?.MediaType);
+        Assert.Matches($@"mapa-amgc-paciente-integração-{hoje.Year}{hoje.Month:00}-\d{{8}}-\d{{6}}\.pdf",
+            amgcResp.Content.Headers.ContentDisposition?.FileNameStar ?? amgcResp.Content.Headers.ContentDisposition?.FileName ?? "");
+        var amgcBytes = await amgcResp.Content.ReadAsByteArrayAsync();
+        Assert.True(amgcBytes.Length > 500);
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(amgcBytes, 0, 5));
     }
 }
 

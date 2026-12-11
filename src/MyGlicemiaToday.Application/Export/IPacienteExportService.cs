@@ -8,4 +8,10 @@ public interface IPacienteExportService
 {
     ExportedFile ExportarExcel(PacienteDetalheAgrupadoDto detalhe);
     ExportedFile ExportarPdf(PacienteDetalheAgrupadoDto detalhe);
+    ExportedFile ExportarPdfMapaMensalAmgc(
+        PacienteDetalheAgrupadoDto detalhe,
+        int ano,
+        int mes,
+        string? unidade = null,
+        string? prontuario = null);
 }

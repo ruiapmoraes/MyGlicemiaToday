@@ -17,6 +17,11 @@ public interface IPacienteUseCases
         int? dias = 30,
         MomentoAfericaoDto? momentoFiltro = null,
         CancellationToken cancellationToken = default);
+    Task<Result<PacienteDetalheAgrupadoDto>> ObterDetalheMensalAsync(
+        Guid pacienteId,
+        int ano,
+        int mes,
+        CancellationToken cancellationToken = default);
     Task<Result<PacienteResumoDto>> CriarAsync(CriarPacienteRequest request, CancellationToken cancellationToken = default);
     Task<Result<PacienteResumoDto>> AtualizarAsync(Guid id, AtualizarPacienteRequest request, CancellationToken cancellationToken = default);
     Task<Result<bool>> RemoverAsync(Guid id, CancellationToken cancellationToken = default);
@@ -65,6 +70,46 @@ public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : I
             .OrderByDescending(a => a.DataHoraAfericao)
             .ToList();
 
+        var detalhe = MontarDetalhe(paciente, listaAfericoes);
+        return Result<PacienteDetalheAgrupadoDto>.Success(detalhe);
+    }
+
+    public async Task<Result<PacienteDetalheAgrupadoDto>> ObterDetalheMensalAsync(
+        Guid pacienteId,
+        int ano,
+        int mes,
+        CancellationToken cancellationToken = default)
+    {
+        if (mes < 1 || mes > 12 || ano < 2000 || ano > 2100)
+            return Result<PacienteDetalheAgrupadoDto>.Failure("Mês ou ano inválido.", ErrorType.Validation);
+
+        var offset = TimeZoneInfo.Local.GetUtcOffset(new DateTime(ano, mes, 1));
+        var inicio = new DateTimeOffset(ano, mes, 1, 0, 0, 0, offset).AddDays(-1);
+        var fim = new DateTimeOffset(ano, mes, 1, 0, 0, 0, offset).AddMonths(1).AddDays(1);
+
+        var paciente = await pacienteRepository.ObterPorIdComAfericoesAsync(
+            pacienteId,
+            inicio,
+            fim,
+            cancellationToken);
+
+        if (paciente is null)
+            return Result<PacienteDetalheAgrupadoDto>.Failure("Paciente não encontrado.", ErrorType.NotFound);
+
+        var listaAfericoes = paciente.Afericoes
+            .Where(a =>
+            {
+                var local = a.DataHoraAfericao.ToLocalTime();
+                return local.Year == ano && local.Month == mes;
+            })
+            .OrderBy(a => a.DataHoraAfericao)
+            .ToList();
+
+        return Result<PacienteDetalheAgrupadoDto>.Success(MontarDetalhe(paciente, listaAfericoes));
+    }
+
+    private static PacienteDetalheAgrupadoDto MontarDetalhe(Paciente paciente, IReadOnlyList<AfericaoGlicemia> listaAfericoes)
+    {
         var resumoPeriodo = CalcularResumoPeriodo(paciente, listaAfericoes);
 
         var diasAgrupados = listaAfericoes
@@ -86,7 +131,7 @@ public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : I
             })
             .ToList();
 
-        var detalhe = new PacienteDetalheAgrupadoDto(
+        return new PacienteDetalheAgrupadoDto(
             paciente.Id,
             paciente.Nome,
             paciente.DataNascimento,
@@ -96,8 +141,6 @@ public sealed class PacienteUseCases(IPacienteRepository pacienteRepository) : I
             paciente.Observacoes,
             resumoPeriodo,
             diasAgrupados);
-
-        return Result<PacienteDetalheAgrupadoDto>.Success(detalhe);
     }
 
     public async Task<Result<PacienteResumoDto>> CriarAsync(CriarPacienteRequest request, CancellationToken cancellationToken = default)

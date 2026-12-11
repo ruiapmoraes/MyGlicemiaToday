@@ -216,6 +216,192 @@ public sealed class PacienteExportService : IPacienteExportService
         return new ExportedFile(bytes, "application/pdf", $"glicemia-{slug}-{timestamp}.pdf");
     }
 
+    public ExportedFile ExportarPdfMapaMensalAmgc(
+        PacienteDetalheAgrupadoDto detalhe,
+        int ano,
+        int mes,
+        string? unidade = null,
+        string? prontuario = null)
+    {
+        var diasNoMes = detalhe.DiasAgrupados.ToDictionary(d => d.Data.Day, d => d);
+
+        var colunas = new (string Titulo, string Svg)[]
+        {
+            ("Jejum", SvgSol()),
+            ("2h após o\ncafé", SvgCafe()),
+            ("Antes do\nalmoço", SvgPratoVazio()),
+            ("2h após o\nalmoço", SvgPratoCheio()),
+            ("Antes do\njantar", SvgPratoVazio()),
+            ("2h após o\njantar", SvgPratoCheio()),
+            ("Ao deitar", SvgLuaZzz()),
+            ("Madrugada", SvgMadrugada())
+        };
+
+        var unidadeTexto = string.IsNullOrWhiteSpace(unidade) ? "____________________________" : unidade.Trim();
+        var prontuarioTexto = string.IsNullOrWhiteSpace(prontuario) ? "________________" : prontuario.Trim();
+
+        var bytes = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.MarginHorizontal(22);
+                page.MarginVertical(18);
+                page.DefaultTextStyle(x => x.FontSize(9).FontColor("#111827"));
+
+                page.Content().Column(col =>
+                {
+                    col.Item().Text("Protocolo de Automonitoramento Domiciliar da Glicemia Capilar (AMGC) - Secretaria da Saúde")
+                        .FontSize(8.5f).FontColor("#4B5563");
+                    col.Item().PaddingBottom(6).LineHorizontal(0.75f).LineColor("#6B7280");
+
+                    col.Item().AlignCenter().PaddingBottom(8)
+                        .Text("ANEXO 5 – AUTOMONITORAMENTO DA GLICEMIA CAPILAR DOMICILIAR (AMGC)")
+                        .FontSize(10).Bold();
+
+                    col.Item().PaddingBottom(3).Text(t =>
+                    {
+                        t.Span("Unidade: ").SemiBold();
+                        t.Span(unidadeTexto);
+                    });
+
+                    col.Item().PaddingBottom(3).Text(t =>
+                    {
+                        t.Span("Mês: ").SemiBold();
+                        t.Span($"{mes:00} / {ano}");
+                    });
+
+                    col.Item().PaddingBottom(8).Row(r =>
+                    {
+                        r.RelativeItem().Text(t =>
+                        {
+                            t.Span("Nome: ").SemiBold();
+                            t.Span(detalhe.Nome);
+                        });
+                        r.ConstantItem(170).AlignRight().Text(t =>
+                        {
+                            t.Span("Prontuário: ").SemiBold();
+                            t.Span(prontuarioTexto);
+                        });
+                    });
+
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(cols =>
+                        {
+                            cols.ConstantColumn(34);
+                            for (var i = 0; i < 8; i++)
+                                cols.RelativeColumn();
+                        });
+
+                        table.Header(h =>
+                        {
+                            h.Cell().Border(0.75f).BorderColor("#374151").Padding(3).AlignCenter().AlignMiddle()
+                                .Text("Data").FontSize(8.5f).Bold();
+
+                            foreach (var (titulo, svg) in colunas)
+                            {
+                                h.Cell().Border(0.75f).BorderColor("#374151").Padding(3).Column(hc =>
+                                {
+                                    hc.Item().AlignCenter().Text(titulo).FontSize(7.5f).Bold().AlignCenter();
+                                    hc.Item().PaddingTop(2).AlignCenter().Width(24).Height(22).Svg(svg);
+                                });
+                            }
+                        });
+
+                        for (var dia = 1; dia <= 31; dia++)
+                        {
+                            var bg = dia % 2 == 0 ? "#FAFAFA" : "#FFFFFF";
+                            table.Cell().Background(bg).Border(0.6f).BorderColor("#4B5563")
+                                .Height(18).AlignCenter().AlignMiddle()
+                                .Text(dia.ToString()).FontSize(8.5f);
+
+                            diasNoMes.TryGetValue(dia, out var registroDia);
+                            var slots = AgruparPorSlotAmgc(registroDia);
+
+                            for (var slot = 0; slot < 8; slot++)
+                            {
+                                var texto = slots[slot];
+                                table.Cell().Background(bg).Border(0.6f).BorderColor("#4B5563")
+                                    .Height(18).AlignCenter().AlignMiddle()
+                                    .Text(texto).FontSize(8.5f).SemiBold();
+                            }
+                        }
+                    });
+
+                    col.Item().PaddingTop(8).AlignCenter()
+                        .Text("Atenção: Este mapa deve ser apresentado no dia de retirada de insumos.")
+                        .FontSize(8.5f).Bold();
+                });
+
+                page.Footer().AlignRight().Text($"My Glicemia Today • Meta: {detalhe.MetaMinimaMgDl}–{detalhe.MetaMaximaMgDl} mg/dL")
+                    .FontSize(7).FontColor("#6B7280");
+            });
+        }).GeneratePdf();
+
+        var slug = GerarSlug(detalhe.Nome);
+        var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        return new ExportedFile(bytes, "application/pdf", $"mapa-amgc-{slug}-{ano}{mes:00}-{timestamp}.pdf");
+    }
+
+    private static string[] AgruparPorSlotAmgc(AfericoesPorDiaDto? registroDia)
+    {
+        var slots = new string[8];
+        if (registroDia is null)
+            return slots;
+
+        var buckets = Enumerable.Range(0, 8).Select(_ => new List<string>()).ToArray();
+
+        foreach (var a in registroDia.Afericoes)
+        {
+            var slot = MapearSlotAmgc(a.Momento, a.DataHoraAfericao.ToLocalTime().Hour);
+            buckets[slot].Add(a.ValorMgDl.ToString(CultureInfo.InvariantCulture));
+        }
+
+        for (var i = 0; i < 8; i++)
+            slots[i] = buckets[i].Count > 0 ? string.Join(" / ", buckets[i]) : string.Empty;
+
+        return slots;
+    }
+
+    private static int MapearSlotAmgc(MomentoAfericaoDto momento, int horaLocal) => momento switch
+    {
+        MomentoAfericaoDto.Jejum => 0,
+        MomentoAfericaoDto.PreRefeicao => horaLocal < 16 ? 2 : 4,
+        MomentoAfericaoDto.PosRefeicao => horaLocal < 11 ? 1 : horaLocal < 17 ? 3 : 5,
+        MomentoAfericaoDto.AntesDormir => 6,
+        MomentoAfericaoDto.Madrugada => 7,
+        _ => horaLocal switch
+        {
+            < 6 => 7,
+            < 10 => 0,
+            < 12 => 1,
+            < 14 => 2,
+            < 17 => 3,
+            < 20 => 4,
+            < 22 => 5,
+            _ => 6
+        }
+    };
+
+    private static string SvgSol() =>
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#111827\" stroke-width=\"1.5\"><circle cx=\"12\" cy=\"12\" r=\"4.5\"/><path d=\"M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41\"/></svg>";
+
+    private static string SvgCafe() =>
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#111827\" stroke-width=\"1.5\"><path d=\"M5 10h10v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4v-5z\"/><path d=\"M15 11h2a2 2 0 0 1 0 4h-2\"/><path d=\"M4 20h13\"/><path d=\"M8 6c0-1 1-1.5 1-2.5M12 6c0-1 1-1.5 1-2.5\"/></svg>";
+
+    private static string SvgPratoVazio() =>
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#111827\" stroke-width=\"1.5\"><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M3 6v6a1.5 1.5 0 0 0 1.5 1.5V19M4.5 6v4M6 6v4\"/><path d=\"M20 6v13M20 6c1 1.5 1 4 0 5.5\"/></svg>";
+
+    private static string SvgPratoCheio() =>
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#111827\" stroke-width=\"1.5\"><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"10.5\" cy=\"11\" r=\"1.5\"/><circle cx=\"13.8\" cy=\"12.8\" r=\"1.5\"/><path d=\"M10 14h3.5\"/><path d=\"M3 6v6a1.5 1.5 0 0 0 1.5 1.5V19M4.5 6v4\"/><path d=\"M20 6v13\"/></svg>";
+
+    private static string SvgLuaZzz() =>
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#111827\" stroke-width=\"1.5\"><path d=\"M15.5 15.5A6.5 6.5 0 0 1 8.5 6a6.5 6.5 0 1 0 9.5 8.5 6.5 6.5 0 0 1-2.5 1z\"/><path d=\"M14 5h3l-3 3h3M18 8h2.5l-2.5 2.5h2.5\"/></svg>";
+
+    private static string SvgMadrugada() =>
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#111827\" stroke-width=\"1.5\"><path d=\"M16 14.5A6 6 0 0 1 9.5 6a6 6 0 1 0 8.5 8.5 6 6 0 0 1-2 0z\"/><circle cx=\"16\" cy=\"6\" r=\"0.8\" fill=\"#111827\"/><circle cx=\"19\" cy=\"9\" r=\"0.8\" fill=\"#111827\"/></svg>";
+
     private static string GerarGraficoSvg(PacienteDetalheAgrupadoDto detalhe)
     {
         var diasOrdenados = detalhe.DiasAgrupados.OrderBy(d => d.Data).ToList();
